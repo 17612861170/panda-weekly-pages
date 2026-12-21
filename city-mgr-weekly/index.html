@@ -1694,6 +1694,10 @@ function setActionStore(storeName) {
 const IS_HTTP = typeof location !== "undefined" && /^https?:/.test(location.protocol);
 const _syncTimers = {};
 let _apiActionsSupported = null;
+// 共享后端：静态页借用已部署应用的 /api/actions 做全员持久化
+const _SHARED_API_BASE = "https://city-mgr-weekly-meeting-95209.app.workbuddy.host";
+const _SHARED_API_CODE = "UNWH6MCP2I";
+const actionsApiUrl = () => _SHARED_API_BASE + "/api/actions?sharecode=" + encodeURIComponent(_SHARED_API_CODE);
 
 function setActionSyncTip(txt, ok = true) {
   const el = document.getElementById("actionSyncTip");
@@ -1722,7 +1726,7 @@ function loadStaticFallbackActions(quiet = false) {
 
 function loadCloudActions(quiet = false) {
   if (!IS_HTTP || typeof fetch !== "function" || _apiActionsSupported === false) return;
-  fetch("/api/actions", { cache: "no-store" })
+  fetch(actionsApiUrl(), { cache: "no-store" })
     .then(r => { if (!r.ok) throw new Error("no_api"); return r.json(); })
     .then(res => {
       if (!res || !res.ok || !res.actions) throw new Error("bad_api");
@@ -1755,7 +1759,7 @@ function saveStoreAction(storeName, field, val) {
   const key = storeName + "::" + field;
   clearTimeout(_syncTimers[key]);
   _syncTimers[key] = setTimeout(() => {
-    fetch("/api/actions", {
+    fetch(actionsApiUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ store: storeName, field, value: val })
