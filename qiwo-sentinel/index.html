@@ -93,7 +93,7 @@
   }
   @media (max-width: 920px) { .main-grid { grid-template-columns: 1fr; } }
 
-  .tabs { display: flex; gap: 6px; margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; flex-wrap: nowrap; }
   .tab {
     padding: 5px 11px; border-radius: 8px; font-size: 13px; font-weight: 600;
     color: var(--muted); cursor: pointer; border: none; background: transparent;
@@ -182,6 +182,7 @@
     <div id="alertText"></div>
     <button onclick="dismissBanner()">知道了</button>
   </div>
+  <div id="syncedAlertBox" style="display:none;margin-bottom:10px;padding:10px 12px;border-radius:10px;background:#fff7e6;border:1px solid #f5d191;color:#7a4800;font-size:12px;line-height:1.5;"></div>
 
   <div class="grid-top">
     <div class="card">
@@ -219,10 +220,10 @@
         <button class="primary" onclick="searchCode()">查K线</button>
       </div>
       <div class="tabs">
-        <button class="tab active" id="tabPicks" onclick="switchTab('picks')">🔥精选池 (<span id="cntPicks">0</span>)</button>
-        <button class="tab" id="tabRef" onclick="switchTab('ref')">👀跟单参考 (<span id="cntRef">0</span>)</button>
-        <button class="tab" id="tabHold" onclick="switchTab('hold')">💼我的持仓 (<span id="cntHold">0</span>)</button>
-        <button class="tab" id="tabVip" onclick="switchTab('vip')">🎯VIP雷达 (<span id="cntVip">0</span>)</button>
+        <button class="tab active" id="tabPicks" onclick="switchTab('picks')">🔥同屏池(<span id="cntPicks">0</span>)</button>
+        <button class="tab" id="tabRef" onclick="switchTab('ref')">👀跟单卖(<span id="cntRef">0</span>)</button>
+        <button class="tab" id="tabHold" onclick="switchTab('hold')">💼我的仓(<span id="cntHold">0</span>)</button>
+        <button class="tab" id="tabVip" onclick="switchTab('vip')">🎯VIP(<span id="cntVip">0</span>)</button>
       </div>
       <div class="stock-list" id="stockList"></div>
     </div>
@@ -727,7 +728,8 @@ function renderTop() {
   const pnlEl = document.getElementById("totalPnl");
   pnlEl.textContent = fmtMoney(pnl);
   pnlEl.className = "card-val " + (pnl >= 0 ? "up" : "down");
-  const picksTotal = (state.feed.picks?.length || 0) + (state.feed.dragon_wave2?.length || 0) + (state.feed.watch_wall?.length || 0);
+  const picksTotal = (state.feed.picks?.length || 0) + (state.feed.dragon_wave2?.length || 0) + (state.feed.deep_knot_picks?.length || 0) + (state.feed.watch_wall?.length || 0) + (state.feed.haixia_wall?.length || 0) + (state.feed.b_watch?.length || 0);
+  renderSyncedAlerts();
   const refTotal = state.feed.shared_holdings?.length || 0;
   const mergedVip = getMergedVip();
   document.getElementById("slotSub").textContent = `${state.positions.length} 只自持 · ${mergedVip.length} 只 VIP 雷达`;
@@ -755,47 +757,66 @@ function quickCopyBuy(code, refPrice) {
   }
 }
 
+function renderSyncedAlerts() {
+  const el = document.getElementById("syncedAlertBox");
+  if (!el) return;
+  const arr = state.feed.latest_alerts || [];
+  if (!arr.length) { el.style.display = "none"; return; }
+  el.style.display = "block";
+  el.innerHTML = `<div style="font-weight:700;margin-bottom:4px;color:#9c4a00;">🚨 实时哨兵同屏喊买 / 喊卖（最新 ${Math.min(3, arr.length)} 条）</div>` +
+    arr.slice(0, 3).map((a) => {
+      const badge = a.kind === "sell"
+        ? `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:700;margin-right:4px;">喊卖</span>`
+        : `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#dcfce7;color:#15803d;font-weight:700;margin-right:4px;">喊买</span>`;
+      const clk = a.code ? `style="cursor:pointer;margin-top:3px;" onclick="selectStock('${a.code}')"` : `style="margin-top:3px;"`;
+      return `<div ${clk}>${badge}<span style="color:#8a6a3a;font-size:11px;margin-right:4px;">${String(a.time || "").slice(11, 16)}</span>${a.text}</div>`;
+    }).join("");
+}
+
 function renderList() {
   const box = document.getElementById("stockList");
   if (state.tab === "picks") {
-    const all = [
-      ...(state.feed.picks || []),
-      ...(state.feed.dragon_wave2 || []),
-      ...(state.feed.watch_wall || []),
+    const groups = [
+      { title: "💎 S/A 正选", items: state.feed.picks || [], bg: "#e6f6f0", color: "#0f8a5f" },
+      { title: "🐉 真龙二波", items: state.feed.dragon_wave2 || [], bg: "#fff1f2", color: "#be123c" },
+      { title: "⚓ 深坑拧绳 K3（三号引擎·4/4年全赚）", items: state.feed.deep_knot_picks || [], bg: "#eef6ff", color: "#1d4ed8" },
+      { title: "🔒 独立观察哨（锁上证≥5日线）", items: state.feed.watch_wall || [], bg: "#f1f5f9", color: "#334155" },
+      { title: "🌙 海霞墙（买前必核单季业绩）", items: state.feed.haixia_wall || [], bg: "#fef9c3", color: "#854d0e" },
+      { title: "👀 B级临界（仅透明观察·严禁买）", items: state.feed.b_watch || [], bg: "#f3f4f6", color: "#4b5563" },
     ];
-    const banner = `<div style="font-size:12px;padding:8px 10px;border-radius:8px;background:${state.feed.market_safe ? "#e6f6f0" : "#fff6e5"};color:${state.feed.market_safe ? "#0f8a5f" : "#9c5c00"};margin-bottom:4px;">
+    const banner = `<div style="font-size:12px;padding:8px 10px;border-radius:8px;background:${state.feed.market_safe ? "#e6f6f0" : "#fff6e5"};color:${state.feed.market_safe ? "#0f8a5f" : "#9c5c00"};margin-bottom:6px;">
       <b>${state.feed.market_safe ? "🟢 大盘线上" : "⚠️ 大盘线下防守"}</b>：${state.feed.market_note || "等待最新扫盘"}<br/>
-      <span style="color:#778881">扫盘时间：${state.feed.updated_at || "-"}</span>
+      <span style="color:#778881">扫盘：${state.feed.updated_at || "-"} ｜ 同步：${state.feed.synced_at || "-"}</span>
     </div>`;
-    if (!all.length) {
-      box.innerHTML = banner + `<div class="empty">当前暂无合格正选或备选，请耐心空仓等待 14:35 尾盘更新</div>`;
-      return;
-    }
-    box.innerHTML = banner + all.map((item) => {
+    const renderCard = (item) => {
       const q = state.quotes[toSym(item.code)];
-      const p = q ? q.price.toFixed(2) : (item.price ? item.price.toFixed(2) : "-");
+      const p = q ? q.price.toFixed(2) : (item.price ? Number(item.price).toFixed(2) : "-");
       const chg = q ? q.chgPct : item.chgPct;
-      const chgCls = chg >= 0 ? "up" : "down";
+      const chgCls = Number(chg || 0) >= 0 ? "up" : "down";
       const active = state.selectedCode === item.code ? "active" : "";
+      const isNoBuy = String(item.badge || "").includes("严禁买");
+      const btnHtml = isNoBuy ? "" : `<button class="primary" style="padding:3px 8px;font-size:11px;margin-top:4px;" onclick="event.stopPropagation();quickCopyBuy('${item.code}', ${Number(q?.price || item.price || 0).toFixed(2)})">+ 记为已买</button>`;
       return `<div class="stock-item ${active}" onclick="selectStock('${item.code}')">
         <div class="s-row1">
           <div><span class="s-name">${q?.name || item.name}</span><span class="s-code">${item.code}</span></div>
-          <div class="s-price ${chgCls}">${p} <span style="font-size:12px">${chg >= 0 ? "+" : ""}${Number(chg || 0).toFixed(2)}%</span></div>
+          <div class="s-price ${chgCls}">${p} <span style="font-size:12px">${Number(chg || 0) >= 0 ? "+" : ""}${Number(chg || 0).toFixed(2)}%</span></div>
         </div>
         <div class="s-row2">
-          <span>${item.industry || "主线观察"}</span>
-          <span class="tag warn">${item.badge || "精选"}</span>
+          <span>${item.industry || ""}</span>
+          <span class="tag ${isNoBuy ? "" : "warn"}">${item.badge || ""}</span>
         </div>
-        ${item.reason ? `<div class="s-row2" style="color:#4d5f58">${item.reason}</div>` : ""}
-        <div class="s-ops" onclick="event.stopPropagation()">
-          <button class="primary" onclick="quickCopyBuy('${item.code}', ${q?.price || item.price || 0})">+ 记为已买</button>
-        </div>
+        <div class="s-row2" style="margin-top:4px;color:#4f5e58;font-size:11px;">${item.reason || ""}</div>
+        ${btnHtml}
       </div>`;
-    }).join("");
+    };
+    const body = groups.filter((g) => g.items.length > 0).map((g) =>
+      `<div style="font-size:11px;font-weight:700;padding:4px 8px;margin:8px 0 4px;border-radius:6px;background:${g.bg};color:${g.color};">${g.title}（${g.items.length}）</div>` +
+      g.items.map(renderCard).join("")
+    ).join("");
+    box.innerHTML = banner + (body || `<div class="empty">当前暂无合格正选或备选，请耐心空仓等待 14:35 尾盘更新</div>`);
     return;
   }
-
-  if (state.tab === "ref") {
+    if (state.tab === "ref") {
     const holds = state.feed.shared_holdings || [];
     const acts = state.feed.recent_actions || [];
     let html = holds.length ? holds.map((item) => {
@@ -1110,7 +1131,10 @@ async function manualRefresh() {
     const feedCodes = [
       ...(state.feed.picks || []).map((x) => x.code),
       ...(state.feed.dragon_wave2 || []).map((x) => x.code),
+      ...(state.feed.deep_knot_picks || []).map((x) => x.code),
       ...(state.feed.watch_wall || []).map((x) => x.code),
+      ...(state.feed.haixia_wall || []).map((x) => x.code),
+      ...(state.feed.b_watch || []).map((x) => x.code),
       ...(state.feed.shared_holdings || []).map((x) => x.code),
       ...(state.feed.shared_vip || []).map((x) => x.code),
     ];
@@ -1171,6 +1195,7 @@ async function manualRefresh() {
   await manualRefresh();
   if (state.positions.length) selectStock(state.positions[0].code);
   else if (state.feed.shared_holdings?.length) selectStock(state.feed.shared_holdings[0].code);
+  else if (state.feed.deep_knot_picks?.length) selectStock(state.feed.deep_knot_picks[0].code);
   else if (state.feed.watch_wall?.length) selectStock(state.feed.watch_wall[0].code);
   else selectStock("000001");
   setInterval(() => {
