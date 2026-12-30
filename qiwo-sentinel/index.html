@@ -221,7 +221,7 @@
       </div>
       <div class="tabs">
         <button class="tab active" id="tabPicks" onclick="switchTab('picks')">🔥同屏池(<span id="cntPicks">0</span>)</button>
-        <button class="tab" id="tabRef" onclick="switchTab('ref')">👀跟单卖(<span id="cntRef">0</span>)</button>
+        <button class="tab" id="tabRef" onclick="switchTab('ref')">📌说明(<span id="cntRef">0</span>)</button>
         <button class="tab" id="tabHold" onclick="switchTab('hold')">💼我的仓(<span id="cntHold">0</span>)</button>
         <button class="tab" id="tabVip" onclick="switchTab('vip')">🎯VIP(<span id="cntVip">0</span>)</button>
       </div>
@@ -763,11 +763,11 @@ function renderSyncedAlerts() {
   const arr = state.feed.latest_alerts || [];
   if (!arr.length) { el.style.display = "none"; return; }
   el.style.display = "block";
-  el.innerHTML = `<div style="font-weight:700;margin-bottom:4px;color:#9c4a00;">🚨 实时哨兵同屏喊买 / 喊卖（最新 ${Math.min(3, arr.length)} 条）</div>` +
+  el.innerHTML = `<div style="font-weight:700;margin-bottom:4px;color:#9c4a00;">📣 公共观察哨触发信号（最新 ${Math.min(3, arr.length)} 条 · 非个人成交）</div>` +
     arr.slice(0, 3).map((a) => {
       const badge = a.kind === "sell"
         ? `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:700;margin-right:4px;">喊卖</span>`
-        : `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#dcfce7;color:#15803d;font-weight:700;margin-right:4px;">喊买</span>`;
+        : `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#dcfce7;color:#15803d;font-weight:700;margin-right:4px;">信号</span>`;
       const clk = a.code ? `style="cursor:pointer;margin-top:3px;" onclick="selectStock('${a.code}')"` : `style="margin-top:3px;"`;
       return `<div ${clk}>${badge}<span style="color:#8a6a3a;font-size:11px;margin-right:4px;">${String(a.time || "").slice(11, 16)}</span>${a.text}</div>`;
     }).join("");
@@ -838,10 +838,10 @@ function renderList() {
           <button class="primary" onclick="quickCopyBuy('${item.code}', ${p || item.buyPrice})">+ 录入我自己的仓</button>
         </div>
       </div>`;
-    }).join("") : `<div class="empty">当前暂无实盘持仓</div>`;
+    }).join("") : `<div class="empty">本页仅同步公共选股池与观察哨，不公开任何个人买卖与持仓记录。请在「我的仓」私密记录你自己的持仓。</div>`;
 
     if (acts.length) {
-      html += `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);font-size:12px;color:var(--muted);font-weight:700">📌 最近买卖纪律记录</div>`;
+      html += `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);font-size:12px;color:var(--muted);font-weight:700">📌 公共纪律规则</div>`;
       html += acts.map((a) => `<div class="stock-item" onclick="selectStock('${a.code}')" style="padding:8px 10px">
         <div class="s-row1">
           <div><span class="tag ${a.action.includes("卖") ? "lock" : "ok"}">${a.action}</span> <span class="s-name">${a.name}</span><span class="s-code">${a.code}</span></div>
