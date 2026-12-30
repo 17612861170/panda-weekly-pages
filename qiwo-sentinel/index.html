@@ -507,7 +507,19 @@ async function fetchKline(code, force = false) {
   const sym = toSym(code) || code;
   if (!sym) return null;
   if (!force && state.klines[sym] && Date.now() - state.klines[sym]._ts < 60000) return state.klines[sym];
-  // Direct Tencent HTTPS K-line feed (computes exact MA5/10/20/30/60)
+  // Prefer embedded public Sina K-line cache from ./picks.json (0ms, zero CORS, immune to Tencent HTTP 501!)
+  const cached = state.feed?.klines_cache?.[sym];
+  if (cached && Array.isArray(cached.bars) && cached.bars.length) {
+    const j = {
+      ...cached,
+      ok: true,
+      name: state.quotes[sym]?.name || sym,
+      _ts: Date.now(),
+    };
+    state.klines[sym] = j;
+    return j;
+  }
+  // Fallback Tencent HTTPS K-line feed for ad-hoc searched codes not in public cache
   try {
     const r2 = await fetch(`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${encodeURIComponent(sym)},day,,,85,qfq`);
     if (!r2.ok) return null;
