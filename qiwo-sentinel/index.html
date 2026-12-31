@@ -177,6 +177,17 @@
   .field input:focus { border-color: var(--brand); }
   .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   .empty { text-align: center; padding: 26px 10px; color: var(--muted); font-size: 13px; }
+  .rhythm-bar {
+    background: #ffffff; border: 1px solid var(--border); border-left: 4px solid #10b981;
+    border-radius: 10px; padding: 9px 12px; margin-bottom: 12px;
+    display: flex; flex-direction: column; gap: 4px; font-size: 12px;
+  }
+  .rhythm-bar.warn { border-left-color: #d97706; background: #fffbeb; }
+  .rhythm-bar.red { border-left-color: #dc2626; background: #fef2f2; }
+  .rhythm-bar.gray { border-left-color: #6b7280; background: #f9fafb; }
+  .rhythm-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rhythm-lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; color: #374151; font-size: 11.5px; line-height: 1.45; }
+  @media (max-width: 900px) { .rhythm-lines { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -249,6 +260,18 @@
       <div class="card-label"><span>当前持仓浮盈亏</span></div>
       <div class="card-val" id="totalPnl">¥0</div>
       <div class="card-sub" id="slotSub">0 只持仓 · 0 只 VIP 雷达</div>
+    </div>
+  </div>
+
+  <div id="rhythmGuardBar" class="rhythm-bar">
+    <div class="rhythm-head">
+      <span id="rgBadge" class="tag ok">🟢 节奏平稳绿灯</span>
+      <span id="rgStatus" style="font-weight:600;color:#111827;">正在监测大盘节奏与盘中防跳水...</span>
+    </div>
+    <div class="rhythm-lines">
+      <div id="rgLine1">-</div>
+      <div id="rgLine2">-</div>
+      <div id="rgLine3">-</div>
     </div>
   </div>
 
@@ -1065,6 +1088,64 @@ function renderTop() {
   document.getElementById("cntRef").textContent = refTotal;
   document.getElementById("cntHold").textContent = state.positions.length;
   document.getElementById("cntVip").textContent = mergedVip.length;
+  renderRhythmGuard();
+}
+
+function renderRhythmGuard() {
+  const bar = document.getElementById("rhythmGuardBar");
+  if (!bar) return;
+  const rg0 = state.feed?.rhythm_guard || {};
+  const sh = state.quotes["sh000001"], cy = state.quotes["sz399006"];
+  const shKl = state.klines["sh000001"];
+  const shPx = sh ? Number(sh.price || 0) : 0;
+  const shHi = sh ? Number(sh.high || shPx) : shPx;
+  const shLo = sh ? Number(sh.low || shPx) : shPx;
+  const shPct = sh ? Number(sh.chgPct || 0) : 0;
+  const cyPx = cy ? Number(cy.price || 0) : 0;
+  const cyHi = cy ? Number(cy.high || cyPx) : cyPx;
+  const shMa5 = Number(shKl?.ma5 || 0);
+  const shMa20 = Number(rg0.sh_ma20 || shKl?.ma20 || 0);
+  const shDropHi = (shHi > 0 && shPx > 0) ? +(((shPx - shHi) / shHi) * 100).toFixed(2) : 0;
+  const cyDropHi = (cyHi > 0 && cyPx > 0) ? +(((cyPx - cyHi) / cyHi) * 100).toFixed(2) : 0;
+  const shMid = (shHi > 0 && shLo > 0) ? (shHi + shLo) / 2 : shPx;
+  const belowMid = shPx > 0 && shMid > 0 && shPx < shMid * 0.999;
+  const shAboveMa5 = shMa5 > 0 && shPx >= shMa5;
+  const upRatio = Number(rg0.up_ratio_pct ?? 50);
+
+  let lvl = rg0.level || "green";
+  let badge = rg0.badge || "🟢 节奏平稳绿灯";
+  let statusTxt = rg0.status_txt || "正在监测大盘节奏与盘中防跳水...";
+  if (shPx > 0 && shMa5 > 0) {
+    if ((shDropHi <= -0.90 && shPct <= -0.25) || (shDropHi <= -0.75 && cyDropHi <= -1.45)) {
+      lvl = "red";
+      badge = "🔴 午后防跳水红灯";
+      statusTxt = `上证自高点回落 ${shDropHi.toFixed(2)}%（创业板 ${cyDropHi.toFixed(2)}%），盘中跳水风险升高：暂停追涨新买点`;
+    } else if (!shAboveMa5) {
+      lvl = "gray";
+      badge = "⚪ 线下防守灯";
+      statusTxt = `上证(${shPx.toFixed(0)})在 MA5(${shMa5.toFixed(0)}) 下方，管住手控仓防弱市飞刀`;
+    } else if ((shDropHi <= -0.55 && belowMid) || (upRatio < 42 && shPct > 0.2)) {
+      lvl = "warn";
+      badge = "🟡 冲高分化黄灯";
+      statusTxt = `上证自高点回吐 ${shDropHi.toFixed(2)}% 或个股偏弱(红盘 ${upRatio.toFixed(0)}%)：忌追高，盯紧下午承接`;
+    } else {
+      lvl = "green";
+      badge = "🟢 节奏平稳绿灯";
+      statusTxt = `上证站稳 MA5(${shMa5.toFixed(0)}) 且未见大幅跳水(自高点 ${shDropHi >= 0 ? "+" : ""}${shDropHi.toFixed(2)}%)，按纪律运行`;
+    }
+  }
+  bar.className = `rhythm-bar ${lvl}`;
+  const bEl = document.getElementById("rgBadge");
+  bEl.textContent = badge;
+  bEl.className = `tag ${lvl === "red" ? "lock" : (lvl === "warn" ? "warn" : (lvl === "gray" ? "" : "ok"))}`;
+  document.getElementById("rgStatus").textContent = statusTxt;
+  document.getElementById("rgLine1").textContent = (shPx > 0 && shMa5 > 0)
+    ? `① 强弱线：上证 ${shPx.toFixed(2)}（${shAboveMa5 ? "站上" : "低于"} MA5 ${shMa5.toFixed(0)}${shMa20 > 0 ? " / MA20 " + shMa20.toFixed(0) : ""}）`
+    : (rg0.line1 || "-");
+  document.getElementById("rgLine2").textContent = rg0.line2 || "-";
+  document.getElementById("rgLine3").textContent = (shMa5 > 0)
+    ? `③ 防跳水线：盘中盯上证是否跌破 MA5(${shMa5.toFixed(0)}) 或自高点回撤超 0.85% 破重心（当前 ${shDropHi >= 0 ? "+" : ""}${shDropHi.toFixed(2)}%）`
+    : (rg0.line3 || "-");
 }
 
 function getMergedVip() {
@@ -1157,6 +1238,12 @@ function evaluatePublicBuyAlerts() {
   if (!sh || !isLiveTradingClock(sh.date)) return false;
   if (sh.chgPct <= -1.8 || (cy && cy.chgPct <= -2.5)) return false;
   const shOk = Boolean(shKl?.ma5 > 0 && sh.price >= shKl.ma5);
+  const shHi = Number(sh.high || sh.price || 0);
+  const cyHi = cy ? Number(cy.high || cy.price || 0) : 0;
+  const shDropHi = (shHi > 0 && sh.price > 0) ? ((sh.price - shHi) / shHi) * 100 : 0;
+  const cyDropHi = (cy && cyHi > 0 && cy.price > 0) ? ((cy.price - cyHi) / cyHi) * 100 : 0;
+  const hmChk = nowCnHhmm();
+  const intradayDivePause = (hmChk >= "10:15") && ((shDropHi <= -0.90 && Number(sh.chgPct || 0) <= -0.30) || (shDropHi <= -0.70 && Number(sh.chgPct || 0) < 0 && cyDropHi <= -1.50));
   const heldSet = new Set((state.positions || []).map((p) => String(p.code)));
 
   // 1) 10秒零延迟直连行情触发（与主站同频响铃，无需等GitHub推送）
@@ -1248,6 +1335,7 @@ function evaluatePublicBuyAlerts() {
     const plTag = plw.tierTag || (plw.mode === "prelimit" ? "💎S级" : "🔥A级");
     const plHint = plw.sizeHint || (plw.mode === "prelimit" ? "可下主打仓(40%~52%)" : "标准试盘仓(30%~35%)");
     if (plw.mode === "prelimit") {
+      if (intradayDivePause) continue;
       const shGate = shOk || (Boolean(plw.isP5) && Number(sh.chgPct || 0) >= -0.80);
       const inPrelimit = isCyb ? (q.chgPct >= 5.0 && q.chgPct <= 18.5) : (q.chgPct >= 3.2 && q.chgPct <= 9.35);
       const holdVwap = q.price >= q.vwap * 1.001;
