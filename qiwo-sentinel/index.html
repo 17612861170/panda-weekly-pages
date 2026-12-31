@@ -307,6 +307,17 @@
 const LS_POS = "qiwo_sentinel_positions_v1";
 const LS_VIP = "qiwo_sentinel_vip_v1";
 const LS_CAP = "qiwo_sentinel_capital_v1";
+const LS_CD = "qiwo_sentinel_cooldown_v1";
+
+function loadTodayCooldown() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_CD) || "{}");
+    const td = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10) + "|";
+    const out = {};
+    Object.keys(raw || {}).forEach((k) => { if (k.startsWith(td)) out[k] = raw[k]; });
+    return out;
+  } catch (e) { return {}; }
+}
 
 let state = {
   positions: JSON.parse(localStorage.getItem(LS_POS) || "[]"),
@@ -322,13 +333,22 @@ let state = {
   audioCtx: null,
   audioReady: false,
   pendingAlert: null,
-  cooldown: {},
+  cooldown: loadTodayCooldown(),
   countdown: 10,
 };
 
 function todayStr() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
   return d.toISOString().slice(0, 10);
+}
+function nowCnHhmm() {
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  return d.toISOString().slice(11, 16);
+}
+function isLiveTradingClock(qDate) {
+  if (qDate && qDate !== todayStr()) return false;
+  const hm = nowCnHhmm();
+  return (hm >= "09:45" && hm <= "11:31") || (hm >= "13:00" && hm <= "14:58");
 }
 function toSym(code) {
   const c = String(code || "").trim();
@@ -393,19 +413,21 @@ function speakNow(text) {
     window.speechSynthesis.speak(u);
   } catch (e) {}
 }
-function speakAlert(key, text, critical = false, cooldownSec = 28800, tradingDate = "") {
+function speakAlert(key, text, critical = false, cooldownSec = 28800, tradingDate = "", voiceOverride = "") {
   const dkey = (tradingDate || todayStr()) + "|" + key;
   const now = Date.now();
   if (state.cooldown[dkey] && now - state.cooldown[dkey] < cooldownSec * 1000) return false;
   state.cooldown[dkey] = now;
+  try { localStorage.setItem(LS_CD, JSON.stringify(state.cooldown)); } catch (e) {}
   const b = document.getElementById("alertBanner");
   document.getElementById("alertText").innerHTML = text;
   b.className = "alert-banner show" + (critical ? " crit" : "");
+  const vTxt = voiceOverride || text;
   if (state.alarmOn) {
-    speakNow(text);
+    speakNow(vTxt);
     state.pendingAlert = null;
   } else {
-    state.pendingAlert = { text, critical };
+    state.pendingAlert = { text: vTxt, critical };
   }
   return true;
 }
@@ -465,6 +487,8 @@ function parseTencentQuotes(txt) {
     const prev = parseFloat(pts[4] || 0);
     const open = parseFloat(pts[5] || 0);
     const vol = parseFloat(pts[6] || 0); // lots (手)
+    const outerVol = parseFloat(pts[7] || 0); // 外盘主动买(手)
+    const innerVol = parseFloat(pts[8] || 0); // 内盘主动卖(手)
     const chgPct = parseFloat(pts[32] || 0);
     const high = parseFloat(pts[33] || 0);
     const low = parseFloat(pts[34] || 0);
@@ -477,7 +501,7 @@ function parseTencentQuotes(txt) {
     out[sym] = {
       code: pts[2] || sym.slice(2),
       name: String(pts[1] || sym).replace(/\s+/g, ""),
-      price, prev, open, high, low, vol, amt, chgPct, vwap, date, time,
+      price, prev, open, high, low, vol, outerVol, innerVol, amt, chgPct, vwap, date, time,
     };
   });
   return out;
@@ -769,6 +793,138 @@ function quickCopyBuy(code, refPrice) {
   }
 }
 
+function getFriendAvailCash() {
+  let used = 0;
+  (state.positions || []).forEach((p) => { used += Number(p.buyPrice || 0) * Number(p.shares || 0); });
+  return Math.max(0, (Number(state.capital) || 100000) - used);
+}
+
+function computeFriendOrderPlan(item, q, kl, mode = "breakout") {
+  const code = String(item?.code || "");
+  const isChiNext = code.startsWith("300") || code.startsWith("301");
+  const price = Number(q?.price || item?.price || 0);
+  const vwap = Number(q?.vwap || price);
+  const prev = Number(q?.prev || price);
+  const limitUp = +(prev * (isChiNext ? 1.20 : 1.10)).toFixed(2);
+
+  let bidLow = price, bidHigh = price, chaseCap = price, orderTip = "";
+  if (mode === "dip") {
+    const dipLo = Number(item?.buyDipLow || vwap * 0.995);
+    const dipHi = Number(item?.buyDipHigh || price);
+    bidLow = +Math.max(dipLo, price * 0.992).toFixed(2);
+    bidHigh = +Math.min(Math.max(dipHi * 1.005, price * 1.003), vwap * 1.022).toFixed(2);
+    if (bidHigh < bidLow) bidHigh = bidLow;
+    chaseCap = +Math.max(bidHigh, dipHi * 1.008, vwap * 1.02).toFixed(2);
+    const rng = bidHigh > bidLow + 0.005 ? `${bidLow.toFixed(2)}~${bidHigh.toFixed(2)}` : bidHigh.toFixed(2);
+    orderTip = `挂 ${rng} 低吸（超 ${chaseCap.toFixed(2)} 勿追）`;
+  } else {
+    bidLow = +Math.max(vwap * 1.002, price * 0.990).toFixed(2);
+    bidHigh = +Math.min(limitUp > price + 0.01 ? limitUp - 0.01 : limitUp, price * 1.005).toFixed(2);
+    if (bidHigh < bidLow) bidHigh = bidLow;
+    chaseCap = +Math.min(limitUp > bidHigh + 0.01 ? limitUp - 0.01 : limitUp, Math.max(bidHigh, price * 1.015), vwap * 1.038).toFixed(2);
+    if (chaseCap < bidHigh) chaseCap = bidHigh;
+    const rng = bidHigh > bidLow + 0.005 ? `${bidLow.toFixed(2)}~${bidHigh.toFixed(2)}` : bidHigh.toFixed(2);
+    orderTip = `挂 ${rng} 买（超 ${chaseCap.toFixed(2)} 勿追）`;
+  }
+
+  const sh = state.quotes["sh000001"], shKl = state.klines["sh000001"];
+  const regScale = (sh && shKl?.ma20 > 0 && sh.price < shKl.ma20) ? 0.5 : 1.0;
+  const totalCap = Math.max(10000, Number(state.capital) || 100000);
+  const avail = getFriendAvailCash();
+  const weight = (item?.isLongPot ? 0.20 : 0.35) * regScale;
+  const calcPx = Math.max(0.01, (bidLow + bidHigh) / 2);
+  const effAvail = avail >= calcPx * 100 ? avail : totalCap;
+  const refNote = avail >= calcPx * 100 ? "" : "·按总本金参考";
+  const maxSh = Math.floor(effAvail / (calcPx * 100)) * 100;
+  let baseSh = Math.min(maxSh, Math.floor((totalCap * weight) / (calcPx * 100)) * 100);
+  if (baseSh < 100 && maxSh >= 100) baseSh = 100;
+  let hiSh = Math.min(maxSh, Math.floor((totalCap * Math.min(0.65, weight * 1.25)) / (calcPx * 100)) * 100);
+  if (hiSh < baseSh) hiSh = baseSh;
+
+  let sharesText = "100股起", voiceShares = "建议100股起试仓";
+  if (baseSh >= 100) {
+    if (hiSh > baseSh) {
+      sharesText = `${baseSh}~${hiSh}股(约${(baseSh * calcPx / 1000).toFixed(1)}k~${(hiSh * calcPx / 1000).toFixed(1)}k元${refNote})`;
+      voiceShares = `建议买${baseSh}到${hiSh}股`;
+    } else {
+      sharesText = `${baseSh}股(约${(baseSh * calcPx / 1000).toFixed(1)}k元${refNote})`;
+      voiceShares = `建议买${baseSh}股`;
+    }
+  }
+
+  const baseStop = +(price * (isChiNext ? 0.935 : 0.95)).toFixed(2);
+  const sr = Number(item?.stopRef || 0);
+  const stopPrice = (sr >= price * 0.70 && sr < price) ? Math.max(sr, baseStop) : baseStop;
+
+  return { bidLow, bidHigh, chaseCap, orderTip, sharesText, voiceShares, stopPrice, isChiNext };
+}
+
+function evaluatePublicBuyAlerts() {
+  const sh = state.quotes["sh000001"], cy = state.quotes["sz399006"];
+  const shKl = state.klines["sh000001"];
+  if (!sh || !isLiveTradingClock(sh.date)) return false;
+  if (sh.chgPct <= -1.8 || (cy && cy.chgPct <= -2.5)) return false;
+  const shOk = Boolean(shKl?.ma5 > 0 && sh.price >= shKl.ma5);
+  const heldSet = new Set((state.positions || []).map((p) => String(p.code)));
+
+  // 1) 10秒零延迟直连行情触发（与主站同频响铃，无需等GitHub推送）
+  const watches = state.feed.watch_wall || [];
+  for (const w of watches) {
+    const code = String(w.code || "");
+    if (!code || heldSet.has(code)) continue;
+    if (w.requireShMa5 !== false && !shOk) continue;
+    const sym = toSym(code);
+    const q = state.quotes[sym], kl = state.klines[sym];
+    if (!q || !(q.price > 0)) continue;
+    const isCyb = code.startsWith("300") || code.startsWith("301");
+    // 禁昨涨停盲追
+    const bars = kl?.bars || [];
+    if (bars.length >= 3) {
+      const pIdx = (bars[bars.length - 1].date === (q.date || todayStr())) ? bars.length - 2 : bars.length - 1;
+      if (pIdx >= 1 && bars[pIdx - 1].close > 0) {
+        const prevPct = (bars[pIdx].close - bars[pIdx - 1].close) / bars[pIdx - 1].close * 100;
+        if (prevPct >= (isCyb ? 19.0 : 9.3)) continue;
+      }
+    }
+    const activeBuyOk = (!q.outerVol && !q.innerVol) || (q.outerVol >= q.innerVol * 1.05);
+    if (!activeBuyOk) continue;
+
+    const brk = Number(w.buyBreakout || 0);
+    const dipLo = Number(w.buyDipLow || 0), dipHi = Number(w.buyDipHigh || 0);
+    const acctNote = isCyb ? "·需创业板户" : "";
+    const potLbl = w.isLongPot ? "🍲中长线底仓·" : "🚀10秒同频哨·";
+
+    if (brk > 0 && q.price >= brk && q.chgPct <= 5.8 && q.price >= q.vwap * 0.998) {
+      const pl = computeFriendOrderPlan(w, q, kl, "breakout");
+      const html = `${potLbl}<b>突破买点</b>：${q.name}(${code}${acctNote}) 现价 <b>${q.price.toFixed(2)}</b> (+${q.chgPct.toFixed(2)}%) 放量突破 ${brk.toFixed(2)}！<br/>👉 <b>立刻下单</b>：${pl.sharesText} ｜ ${pl.orderTip} ｜ 🛡️ 硬止损 <b>${pl.stopPrice.toFixed(2)}</b>`;
+      const voice = `买点提醒！${q.name}，代码${code}，现价${q.price.toFixed(2)}元放量突破${brk.toFixed(2)}，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
+      if (speakAlert(`PUB_BUY_${code}`, html, false, 28800, q.date, voice)) return true;
+    } else if (dipLo > 0 && dipHi > 0 && q.price >= dipLo && q.price <= dipHi && q.price >= q.vwap * 0.999) {
+      const pl = computeFriendOrderPlan(w, q, kl, "dip");
+      const html = `💎<b>10秒同频哨·回踩企稳</b>：${q.name}(${code}${acctNote}) 回踩 <b>${q.price.toFixed(2)}</b> (${q.chgPct >= 0 ? "+" : ""}${q.chgPct.toFixed(2)}%) 站稳均线 ${q.vwap.toFixed(2)}！<br/>👉 <b>立刻下单</b>：${pl.sharesText} ｜ ${pl.orderTip} ｜ 🛡️ 硬止损 <b>${pl.stopPrice.toFixed(2)}</b>`;
+      const voice = `低吸买点！${q.name}，代码${code}，回踩${q.price.toFixed(2)}元站稳分时均线，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
+      if (speakAlert(`PUB_BUY_${code}`, html, false, 28800, q.date, voice)) return true;
+    }
+  }
+
+  // 2) 兜底：主站大单核验刚推送的新信号（3分钟内新鲜信号且涨幅未飞超6%时补播）
+  const latest = (state.feed.latest_alerts || [])[0];
+  if (latest && latest.code && !heldSet.has(latest.code) && String(latest.time || "").startsWith(todayStr())) {
+    const alMs = Date.parse(String(latest.time).replace(" ", "T") + "+08:00");
+    if (alMs && Math.abs(Date.now() - alMs) <= 210 * 1000) {
+      const q = state.quotes[toSym(latest.code)], kl = state.klines[toSym(latest.code)];
+      if (q && q.price > 0 && q.chgPct <= 6.0) {
+        const wItem = watches.find((x) => x.code === latest.code) || { code: latest.code, price: q.price };
+        const pl = computeFriendOrderPlan(wItem, q, kl, "breakout");
+        const html = `📣 <b>大单核验买点</b>：${latest.text}<br/>👉 <b>按你本金下单</b>：${pl.sharesText} ｜ ${pl.orderTip} ｜ 🛡️ 硬止损 <b>${pl.stopPrice.toFixed(2)}</b>`;
+        const voice = `大单买点信号！${q.name}，代码${latest.code}，现价${q.price.toFixed(2)}元，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
+        if (speakAlert(`PUB_BUY_${latest.code}`, html, false, 28800, q.date, voice)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 function renderSyncedAlerts() {
   const el = document.getElementById("syncedAlertBox");
   if (!el) return;
@@ -807,7 +963,18 @@ function renderList() {
       const chgCls = Number(chg || 0) >= 0 ? "up" : "down";
       const active = state.selectedCode === item.code ? "active" : "";
       const isNoBuy = String(item.badge || "").includes("严禁买");
-      const btnHtml = isNoBuy ? "" : `<button class="primary" style="padding:3px 8px;font-size:11px;margin-top:4px;" onclick="event.stopPropagation();quickCopyBuy('${item.code}', ${Number(q?.price || item.price || 0).toFixed(2)})">+ 记为已买</button>`;
+      let planHtml = "";
+      if (!isNoBuy && (q?.price > 0 || item.price > 0)) {
+        const kl = state.klines[toSym(item.code)];
+        const hasDip = Number(item.buyDipLow || 0) > 0 && !(Number(item.buyBreakout || 0) > 0 && (q?.price || item.price) >= Number(item.buyBreakout));
+        const pl = computeFriendOrderPlan(item, q || { price: item.price, vwap: item.price, prev: item.price }, kl, hasDip ? "dip" : "breakout");
+        const trigParts = [];
+        if (Number(item.buyBreakout || 0) > 0) trigParts.push(`破${Number(item.buyBreakout).toFixed(2)}`);
+        if (Number(item.buyDipLow || 0) > 0 && Number(item.buyDipHigh || 0) > 0) trigParts.push(`踩${Number(item.buyDipLow).toFixed(2)}~${Number(item.buyDipHigh).toFixed(2)}`);
+        const trigTxt = trigParts.length ? `触发(${trigParts.join("/")}) ｜ ` : "";
+        planHtml = `<div style="margin-top:5px;padding:4px 7px;border-radius:6px;background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d;font-size:11px;line-height:1.45;">👉 <b>按你本金</b>：${pl.sharesText} ｜ ${trigTxt}上限 <b>${pl.chaseCap.toFixed(2)}</b> ｜ 止损 <b>${pl.stopPrice.toFixed(2)}</b></div>`;
+      }
+      const btnHtml = isNoBuy ? "" : `<button class="primary" style="padding:3px 8px;font-size:11px;margin-top:5px;" onclick="event.stopPropagation();quickCopyBuy('${item.code}', ${Number(q?.price || item.price || 0).toFixed(2)})">+ 记为已买</button>`;
       return `<div class="stock-item ${active}" onclick="selectStock('${item.code}')">
         <div class="s-row1">
           <div><span class="s-name">${q?.name || item.name}</span><span class="s-code">${item.code}</span></div>
@@ -818,6 +985,7 @@ function renderList() {
           <span class="tag ${isNoBuy ? "" : "warn"}">${item.badge || ""}</span>
         </div>
         <div class="s-row2" style="margin-top:4px;color:#4f5e58;font-size:11px;">${item.reason || ""}</div>
+        ${planHtml}
         ${btnHtml}
       </div>`;
     };
@@ -1160,9 +1328,9 @@ async function manualRefresh() {
     await Promise.all([
       fetchKline("sh000001"),
       fetchKline("sz399006"),
-      ...Array.from(new Set([...state.positions.map((p) => p.code), ...codes.slice(0, 12)])).map((c) => fetchKline(c)),
+      ...Array.from(new Set([...state.positions.map((p) => p.code), ...codes.slice(0, 24)])).map((c) => fetchKline(c)),
     ]);
-    // Evaluate ALL holding & VIP alerts on EVERY refresh regardless of active tab!
+    // Evaluate ALL holding, VIP & 10-second public buy alerts on EVERY refresh regardless of active tab!
     let topHoldAlert = null;
     let topHoldLevel = -1;
     state.positions.forEach((p) => {
@@ -1179,10 +1347,15 @@ async function manualRefresh() {
       const a = topHoldAlert.alert;
       speakAlert(a.key, a.text, a.critical, a.cd, topHoldAlert.date);
     } else {
+      let vipFired = false;
       getMergedVip().forEach((v) => {
         const sym = toSym(v.code);
-        evaluateVipAlert(v, state.quotes[sym], state.klines[sym], true);
+        const r = evaluateVipAlert(v, state.quotes[sym], state.klines[sym], true);
+        if (r && r.alert) vipFired = true;
       });
+      if (!vipFired) {
+        evaluatePublicBuyAlerts();
+      }
     }
     renderTop();
     renderList();
