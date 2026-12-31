@@ -476,7 +476,21 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270101_BG_V5";
+const FRIEND_UI_VER = "20270101_BG_V6";
+function isNewerUiVer(remoteVer, localVer) {
+  const parseV = (s) => {
+    const m = String(s || "").trim().match(/^(\d{8})(?:_([A-Z]+)_V(\d+))?/i);
+    if (!m) return [0, 0];
+    const dt = Number(m[1] || 0);
+    const tagW = (String(m[2] || "").toUpperCase() === "BG") ? 2 : (String(m[2] || "") ? 1 : 0);
+    const vNum = Number(m[3] || 0);
+    return [dt, tagW * 1000 + vNum];
+  };
+  const [rd, rv] = parseV(remoteVer), [ld, lv] = parseV(localVer);
+  if (rd !== ld) return rd > ld;
+  if (rv !== lv) return rv > lv;
+  return false;
+}
 function forceHardReload() {
   const targetVer = state.feed?.ui_version || String(Date.now());
   try {
@@ -782,7 +796,7 @@ async function fetchFeed(force = false) {
       state.lastFeedTs = now;
       const remoteVer = String(state.feed?.ui_version || "");
       const reloadBtn = document.getElementById("btnForceReload");
-      if (remoteVer && remoteVer !== FRIEND_UI_VER) {
+      if (isNewerUiVer(remoteVer, FRIEND_UI_VER)) {
         if (reloadBtn) reloadBtn.style.display = "inline-flex";
         const sKey = `qiwo_ui_reloaded_${remoteVer}`;
         try {
@@ -1841,13 +1855,31 @@ async function fetchFriendStockMeta(code) {
   const hiDt = new Date(nowMs + 35 * 86400 * 1000).toISOString().slice(0, 10);
   const cut30 = new Date(nowMs - 30 * 86400 * 1000).toISOString().slice(0, 10);
 
+  const fetchJsonpNoRef = (url, ms = 4500) => new Promise((resolve) => {
+    const cbName = `__emAnnCb_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+    let done = false;
+    const s = document.createElement("script");
+    s.referrerPolicy = "no-referrer";
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+      try { if (s.parentNode) s.parentNode.removeChild(s); } catch (_) {}
+      resolve(val);
+    };
+    const tid = setTimeout(() => finish(null), ms);
+    window[cbName] = (data) => { clearTimeout(tid); finish(data); };
+    s.onerror = () => { clearTimeout(tid); finish(null); };
+    s.src = `${url}${url.includes("?") ? "&" : "?"}cb=${cbName}`;
+    (document.head || document.body || document.documentElement).appendChild(s);
+  });
   const f10Url = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=REPORT_DATE_NAME,KCFJCXSYJLRTZ,DJD_DEDUCTDPNP_YOY,ZCFZL,MGJYXJJE,PARENTNETPROFIT&filter=(SECUCODE%3D%22${secucode}%22)&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
   const ulUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LIFT_STAGE&columns=SECURITY_CODE,FREE_DATE,FREE_RATIO&filter=(SECURITY_CODE%3D%22${c}%22)(FREE_DATE%3E%3D'${loDt}')(FREE_DATE%3C%3D'${hiDt}')&pageSize=3&sortColumns=FREE_DATE&sortTypes=1`;
   const annUrl = `https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=30&page_index=1&ann_type=A&stock_list=${c}`;
   const isShM = c.startsWith("6") || c.startsWith("9");
   const fenShiUrl = `https://push2ex.eastmoney.com/getStockFenShi?pagesize=6000&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzfscj&cb=&pageindex=0&id=${c}${isShM ? "1" : "2"}&sort=1&ft=1&code=${c}&market=${isShM ? "1" : "0"}`;
 
-  const [f10Res, ulRes, annRes, tickRes] = await Promise.all([fetchJsonT(f10Url), fetchJsonT(ulUrl), fetchJsonT(annUrl), fetchJsonT(fenShiUrl, 2800)]);
+  const [f10Res, ulRes, annRes, tickRes] = await Promise.all([fetchJsonT(f10Url), fetchJsonT(ulUrl), fetchJsonpNoRef(annUrl), fetchJsonT(fenShiUrl, 2800)]);
   const out = { ts: Date.now(), tickTs: Date.now(), f10Ok: false, ulOk: false, regOk: false, tickOk: false, superNetWan: 0, bigNetWan: 0, smallNetWan: 0, ratio: 1.0, f10: null, unlockHits: [], regBlack: [], regRecent: [] };
 
   if (f10Res && f10Res.result && Array.isArray(f10Res.result.data) && f10Res.result.data.length) {
@@ -1979,7 +2011,8 @@ function buildBodyguardVerdict(code, q, kl, meta = null) {
   }
   const stopRef = px > 0 ? +(px * (isCyb ? 0.935 : 0.95)).toFixed(2) : 0;
   const supTxt = `参考防守：MA5 ${kl?.ma5 || "-"} / MA20 ${kl?.ma20 || "-"} · ${acctLbl} 约 ${stopRef || "-"}`;
-  return { level, badge, acctLbl, blockers, cautions, liveFinNote, supTxt, poolHit };
+  const regChecked = Boolean((meta && meta.regOk) || (poolHit && poolHit.gateVerified));
+  return { level, badge, acctLbl, blockers, cautions, liveFinNote, supTxt, poolHit, regChecked };
 }
 
 function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
@@ -2158,7 +2191,9 @@ function renderBodyguardBanner(code, q, kl, meta = null) {
   const allIssues = [...bg.blockers.map((x) => `<b>${escHtml(x)}</b>`), ...bg.cautions.map((x) => escHtml(x))];
   const bodyHtml = allIssues.length
     ? allIssues.join(" ｜ ")
-    : (bg.liveFinNote ? `✅ 0立案 · 35天0解禁 · ${escHtml(bg.liveFinNote)}` : "✅ 已过同屏 7 道公告/35天解禁/三季报排雷");
+    : (bg.liveFinNote
+      ? `${bg.regChecked ? "✅ 0立案 · 35天0解禁" : "⏳ 公告核查中 · 35天0解禁"} · ${escHtml(bg.liveFinNote)}`
+      : (bg.regChecked ? "✅ 已过同屏 7 道公告/35天解禁/三季报排雷" : "⏳ 正在核验公告与三季报排雷..."));
   const extraFin = (allIssues.length && bg.liveFinNote) ? `<div style="margin-top:2px;opacity:0.9;">财务快照：${escHtml(bg.liveFinNote)}</div>` : "";
   bEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><b style="font-size:13px;">🛡️ 买前排雷保镖：${escHtml(bg.badge)}</b><span style="font-size:11px;font-weight:700;">${escHtml(bg.acctLbl)}</span></div><div style="margin-top:3px;">${bodyHtml}</div>${extraFin}<div style="margin-top:3px;opacity:0.9;">${escHtml(bg.supTxt)}</div>`;
 }
