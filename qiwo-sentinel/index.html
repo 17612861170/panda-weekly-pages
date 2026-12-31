@@ -1998,6 +1998,15 @@ function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
       tone = "wait"; actPlain = "⚪ 大盘偏弱少动手 · 建议空仓或极轻仓，等明天看清再买"; actDetail = "少动多看，严防逆势被套。";
       orderLine = "📌 操作清单：挂 0 股（今天空仓观察为主）。";
       backupLine = "🛡️ 纪律：等上证重回 5 日线再加大出手频次。";
+    } else if (bigBull && belowVw) {
+      tone = "wait"; actPlain = `🟡 先等一下再买 · 大单虽然在买(${fmtW(bigNet)})，但现价还在分时均价 ${vwap.toFixed(2)} 下方`; actDetail = `等重新站稳 ${vwap.toFixed(2)} 再小仓跟，买定破 ${stopPx} 跑。`;
+      orderLine = `📌 先挂 0 股等站稳；重新站回 ${vwap.toFixed(2)} 元后可按 ${buyLow.toFixed(2)}~${buyMid.toFixed(2)} 参考（每3万约 ${refShares} 股）。`;
+      backupLine = `🛡️ 动手条件：股价重新站上 ${vwap.toFixed(2)} 元且大单继续净买再买。`;
+    } else if (bigBull) {
+      const c0Txt = bg.cautions[0] || "上方有黄灯提示";
+      tone = "wait"; actPlain = `🟡 谨慎别追高 · 大单虽在买(${fmtW(bigNet)})，但有黄灯提醒（${c0Txt}）`; actDetail = `位置或财务有小瑕疵（${c0Txt}），只等回踩 ${vwap.toFixed(2)} 附近轻仓试，绝不重仓追高。`;
+      orderLine = `📌 暂挂 0 股别追高；真想低吸只趁回踩 ${buyLow.toFixed(2)}~${buyMid.toFixed(2)} 元轻买（每3万参考 ${refShares} 股，超 ${buyMax.toFixed(2)} 不追）。`;
+      backupLine = `🛡️ 买定后止损底线设在 ${stopPx.toFixed(2)} 元。`;
     } else {
       tone = "wait"; actPlain = `🟡 先别急着买 · 等大单明显流入且站稳 ${vwap.toFixed(2)} 再出手`; actDetail = `当前大单净流 ${fmtW(bigNet)}，不盲追高，参考底线止损 ${stopPx}。`;
       orderLine = `📌 当前动作：先挂 0 股；真要低吸只在 ${buyLow.toFixed(2)}~${buyMid.toFixed(2)} 元企稳且大单转正再买（最高不超 ${buyMax.toFixed(2)} 元）。`;
