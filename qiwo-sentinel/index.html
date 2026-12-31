@@ -476,7 +476,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270101_BG_V4";
+const FRIEND_UI_VER = "20270101_BG_V5";
 function forceHardReload() {
   const targetVer = state.feed?.ui_version || String(Date.now());
   try {
@@ -2335,6 +2335,7 @@ async function manualRefresh() {
       ...(state.feed.deep_knot_picks || []).map((x) => x.code),
       ...(state.feed.watch_wall || []).map((x) => x.code),
       ...(state.feed.prelimit_wall || []).map((x) => x.code),
+      ...(state.feed.radar || []).map((x) => x.code),
       ...(state.feed.haixia_wall || []).map((x) => x.code),
       ...(state.feed.b_watch || []).map((x) => x.code),
       ...(state.feed.shared_holdings || []).map((x) => x.code),
@@ -2350,7 +2351,7 @@ async function manualRefresh() {
     await Promise.all([
       fetchKline("sh000001"),
       fetchKline("sz399006"),
-      ...Array.from(new Set([...state.positions.map((p) => p.code), ...codes.slice(0, 24)])).map((c) => fetchKline(c)),
+      ...Array.from(new Set([...state.positions.map((p) => p.code), ...codes.slice(0, 40)])).map((c) => fetchKline(c)),
     ]);
     // Evaluate ALL holding, VIP & 10-second public buy alerts on EVERY refresh regardless of active tab!
     let topHoldAlert = null;
