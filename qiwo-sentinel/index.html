@@ -1903,19 +1903,25 @@ function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
   const superNet = Number(meta?.superNetWan || 0), bigNet = Number(meta?.bigNetWan || 0), smallNet = Number(meta?.smallNetWan || 0), ratio = Number(meta?.ratio || 1);
   const bg = buildBodyguardVerdict(code, q, kl, meta);
 
+  const fmtW = (v) => {
+    const av = Math.abs(Number(v || 0));
+    const s = Number(v || 0) > 0 ? "+" : (Number(v || 0) < 0 ? "-" : "");
+    return av >= 10000 ? `${s}${(av / 10000).toFixed(2)}亿` : `${s}${Math.round(av)}万`;
+  };
+  const bigBull = tickOk && ((bigNet >= 1500) || ((superNet >= 300 || bigNet >= 500) && ratio >= 1.05));
   let flowPlain = "";
   if (tickOk) {
-    if (chg0 >= (isCyb ? 19.3 : 9.3)) flowPlain = `🔥 已封死涨停板（超大单 ${superNet >= 0 ? "+" : ""}${superNet}万 · 均买 ${ratio}x），封板后砸单都记内盘不用慌。`;
-    else if ((superNet >= 300 || bigNet >= 500) && ratio >= 1.1) flowPlain = `🐋 大单净流入 ${bigNet >= 0 ? "+" : ""}${bigNet}万（超大单 ${superNet >= 0 ? "+" : ""}${superNet}万 / 小单 ${smallNet >= 0 ? "+" : ""}${smallNet}万 · 均买 ${ratio}x）→ 真主力大单在拉。`;
-    else if (chg0 > 0.3 && bigNet <= -300 && smallNet > 0) flowPlain = `🚨 假拉警戒！股价红但大单流出 ${bigNet}万（小单接了 +${smallNet}万）→ 是小单在拉、大单悄悄在出。`;
-    else if (bigNet <= -300) flowPlain = `🔴 大单流出较多（净出 ${bigNet}万 / 超大单 ${superNet >= 0 ? "+" : ""}${superNet}万）→ 主资金往外撤，卖压偏重。`;
-    else if (chg0 <= 0 && bigNet >= 300) flowPlain = `🟢 股价微调但大单净买 +${bigNet}万（小单割出 ${smallNet}万）→ 大资金低位承接护盘。`;
-    else flowPlain = `⚪ 大单净流 ${bigNet >= 0 ? "+" : ""}${bigNet}万 / 小单 ${smallNet >= 0 ? "+" : ""}${smallNet}万（均买 ${ratio}x）→ 正常换手震荡。`;
+    if (chg0 >= (isCyb ? 19.3 : 9.3)) flowPlain = `🔥 已封死涨停板，不用猜资金跑没跑（超大单 ${fmtW(superNet)} · 大单 ${fmtW(bigNet)}），封板后砸单都算正常换手。`;
+    else if (bigBull) flowPlain = `🐋 大单很多、是大单主力在猛拉！（大单净买 ${fmtW(bigNet)}，超大单 ${fmtW(superNet)}，小单 ${fmtW(smallNet)}），大钱在往里抢。`;
+    else if (chg0 > 0.3 && bigNet <= -300 && smallNet > 0) flowPlain = `🚨 看着红其实是小单散户在拉、大单在偷偷跑！（大单流出 ${fmtW(bigNet)}，小单反接 ${fmtW(smallNet)}），小心诱多。`;
+    else if (bigNet <= -300) flowPlain = `🔴 大单流出较多，卖盘比买盘重（大单净出 ${fmtW(bigNet)}，超大单 ${fmtW(superNet)}），大钱在撤。`;
+    else if (chg0 <= 0 && bigNet >= 300) flowPlain = `🟢 别慌！是小单吓跑了、大单还在悄悄护盘买（大单净入 ${fmtW(bigNet)}，小单 ${fmtW(smallNet)}）。`;
+    else flowPlain = `⚪ 大单和小单都没怎么使劲（大单 ${fmtW(bigNet)} · 小单 ${fmtW(smallNet)}），正常晃荡换手。`;
   } else if (outerH || innerH) {
     const netPct = (outerH - innerH) / Math.max(1, outerH + innerH) * 100;
-    flowPlain = `📊 盘口成交：外盘买 ${outerH}手 vs 内盘卖 ${innerH}手（差 ${netPct >= 0 ? "+" : ""}${netPct.toFixed(1)}%）→ ${netPct >= 5 ? "买盘占优" : (netPct <= -5 ? "卖盘偏重" : "买卖打平")}。`;
+    flowPlain = `📊 盘口成交：主动买 ${outerH}手 vs 主动卖 ${innerH}手（${netPct >= 5 ? "买盘占优，偏强" : (netPct <= -5 ? "卖盘偏重，偏弱" : "买卖力量差不多")}）。`;
   } else {
-    flowPlain = "⏳ 暂未拉到盘中逐笔大单，开盘交易时段自动更新。";
+    flowPlain = "⏳ 休市时段暂无盘中逐笔大单，开盘后自动实时显示大单/小单谁在拉。";
   }
 
   let tone = "wait", actPlain = "", actDetail = "";
@@ -1925,25 +1931,28 @@ function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
     const cost = Number(hold.buyPrice || 0);
     const pnl = cost > 0 && c0 > 0 ? `（${c0 >= cost ? "赚" : "亏"} ${((c0 - cost) / cost * 100).toFixed(1)}%）` : "";
     if (chg0 >= (isCyb ? 19.3 : 9.3)) {
-      tone = "hold"; actPlain = `🔥 封死涨停 · 稳稳继续拿着${pnl}`; actDetail = "封板豁免卖点，明天再看溢价或开板去留。";
+      tone = "hold"; actPlain = `🔥 看好明天 · 封死涨停板，今天不跑、稳稳多拿一天${pnl}`; actDetail = "封板豁免卖点，明天看开盘溢价或开板再定卖不卖。";
     } else if (stopPx > 0 && c0 <= stopPx) {
-      tone = "run"; actPlain = `🚨 破止损底(${stopPx}) · 快跑全卖${pnl}`; actDetail = "绝不扛单幻想做T，挂比现价低几分直接出。";
+      tone = "run"; actPlain = `🚨 今天必须跑 · 破止损底(${stopPx})了，别扛到明天${pnl}`; actDetail = "绝不幻想做T死扛，今天直接挂低几分卖光保本金。";
     } else if (shDive && (belowVw || chg0 < 0)) {
-      tone = "run"; actPlain = `🔴 大盘跳水 + 这票走弱 · 该跑先减${pnl}`; actDetail = `反抽过不了分时均线 ${vwap.toFixed(2)} 就先兑现减仓。`;
+      tone = "run"; actPlain = `🔴 今天先跑 · 大盘跳水带弱了它（先卖一半或全清）${pnl}`; actDetail = `反抽过不了分时均价 ${vwap.toFixed(2)} 今天就先把仓降下来，不带风险过夜。`;
     } else if (tickOk && chg0 > 0.3 && bigNet <= -800 && smallNet > 0) {
-      tone = "trim"; actPlain = `🟠 小单拉大单出(${bigNet}万) · 先卖一半落袋${pnl}`; actDetail = `趁红盘先锁大头，剩仓守均线或止损 ${stopPx}。`;
+      tone = "trim"; actPlain = `🟠 今天先卖一半落袋 · 剩半仓看明天${pnl}`; actDetail = `小单拉、大单却流出 ${fmtW(bigNet)}，趁红先落袋一半，剩半守均线或止损 ${stopPx}。`;
     } else if (!belowVw && (ma5 <= 0 || c0 >= ma5) && (!tickOk || bigNet >= -300)) {
-      tone = "hold"; actPlain = `🟢 试试继续拿着${pnl}（踩稳均线没破位）`; actDetail = `现价站稳分时均线 ${vwap.toFixed(2)}，守好止损 ${stopPx} 不用瞎折腾。`;
+      tone = "hold";
+      actPlain = bigBull ? `🟢 看好明天 · 放心多拿一天（大单在买、走势很稳）${pnl}` : `🟢 暂时不用跑 · 稳在均线上，可多拿一天看明天${pnl}`;
+      actDetail = `现价站稳分时均价 ${vwap.toFixed(2)}，今天不用瞎折腾，底线守死 ${stopPx} 看明天继续冲。`;
     } else {
-      tone = "wait"; actPlain = `🟡 轻拿多看一眼${pnl}（还没破止损但偏弱）`; actDetail = `先看能否放量收回 ${vwap.toFixed(2)} 且大单回流；破 ${stopPx} 无条件跑。`;
+      tone = "wait"; actPlain = `🟡 先多拿看一会儿 · 还没破止损(${stopPx})，站回 ${vwap.toFixed(2)} 留明天，破底今天跑${pnl}`;
+      actDetail = `略弱于均价 ${vwap.toFixed(2)}（别盲补仓）；能站回就留着过夜，只要跌破 ${stopPx} 今天必须跑！`;
     }
   } else {
-    if (bg.blockers.length) { tone = "run"; actPlain = `🔴 别买 · 带硬伤先绕开（${bg.blockers[0]}）`; actDetail = "红牌排雷不碰。"; }
-    else if (shDive) { tone = "run"; actPlain = "🔴 大盘正在跳水 · 停买观望不接刀"; actDetail = "等指数止跌再说。"; }
-    else if (tickOk && chg0 > 0.3 && bigNet <= -500 && smallNet > 0) { tone = "trim"; actPlain = `🟠 别追 · 小单拉大单流出(${bigNet}万)`; actDetail = "谨防假阳诱多套人。"; }
-    else if (tickOk && bigNet >= 500 && !belowVw && bg.level === "green") { tone = "buy"; actPlain = `🟢 大单抢筹(+${bigNet}万) + 绿灯 · 踩稳 ${vwap.toFixed(2)} 可轻试`; actDetail = `严守硬止损 ${stopPx}。`; }
-    else if (shBad) { tone = "wait"; actPlain = "⚪ 大盘在5日线下方 · 建议空仓或极轻仓"; actDetail = "少动多看，别逆势硬买。"; }
-    else { tone = "wait"; actPlain = `🟡 观望中（大单 ${bigNet >= 0 ? "+" : ""}${bigNet}万）· 等大单转正稳均线再跟`; actDetail = `参考止损 ${stopPx}。`; }
+    if (bg.blockers.length) { tone = "run"; actPlain = `🔴 今天别买 · 带硬雷直接跳过（${bg.blockers[0]}）`; actDetail = "有硬伤的票不碰不接，省心省钱看绿灯好票。"; }
+    else if (shDive) { tone = "run"; actPlain = "🔴 今天管住手别买 · 大盘正在跳水"; actDetail = "大盘不稳时不接飞刀，明天稳了再看。"; }
+    else if (tickOk && chg0 > 0.3 && bigNet <= -500 && smallNet > 0) { tone = "trim"; actPlain = `🟠 今天别追 · 大单在往外跑(${fmtW(bigNet)})，是小单在拉`; actDetail = "谨防假阳套人，等大单重新买进稳住再说。"; }
+    else if (bigBull && !belowVw && bg.level === "green") { tone = "buy"; actPlain = `🟢 看好明天 · 大单真在买(${fmtW(bigNet)})且无硬雷，踩稳 ${vwap.toFixed(2)} 可小买`; actDetail = `不追太高过均线的话可小试，买定后破 ${stopPx} 跑。`; }
+    else if (shBad) { tone = "wait"; actPlain = "⚪ 大盘偏弱少动手 · 建议空仓或极轻仓，等明天看清再买"; actDetail = "少动多看，严防逆势被套。"; }
+    else { tone = "wait"; actPlain = `🟡 先别急着买 · 等大单明显流入且站稳 ${vwap.toFixed(2)} 再出手`; actDetail = `当前大单净流 ${fmtW(bigNet)}，不盲追高，参考底线止损 ${stopPx}。`; }
   }
   el.className = `live-advisor-banner tone-${tone}`;
   el.style.display = "block";
