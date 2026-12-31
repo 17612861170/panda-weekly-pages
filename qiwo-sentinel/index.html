@@ -996,6 +996,29 @@ function evaluateHoldAlert(p, q, kl, fireAlert = true) {
         };
       }
     }
+    if (!res.alert && hhmm >= "10:15" && sh) {
+      const cy = state.quotes["sz399006"] || {};
+      const shHi = Number(sh.high || sh.price || 0);
+      const cyHi = Number(cy.high || cy.price || 0);
+      const shDropHi = (shHi > 0 && sh.price > 0) ? ((sh.price - shHi) / shHi * 100) : 0;
+      const cyDropHi = (cyHi > 0 && cy.price > 0) ? ((cy.price - cyHi) / cyHi * 100) : 0;
+      const shPct = Number(sh.chgPct || 0), cyPct = Number(cy.chgPct || 0);
+      const mktDiveNow = (shDropHi <= -0.90 && shPct <= -0.30) || (shDropHi <= -0.70 && shPct < 0 && cyDropHi <= -1.50) || (shPct <= -1.8) || (cyPct <= -2.5);
+      if (mktDiveNow && (belowVwap || q.chgPct < 0 || shPct <= -1.8 || cyPct <= -2.5)) {
+        const diveSell = (shPct <= -1.8 || cyPct <= -2.5) ? sellAllTxt : sell50Txt;
+        res = {
+          label: "🚨大盘跳水该跑",
+          cls: "lock",
+          level: 3,
+          alert: {
+            key: `DIVE_${code}`,
+            critical: true,
+            cd: 28800,
+            text: `🚨【大盘跳水预警·该跑先减】上证自高点回落 ${shDropHi.toFixed(2)}%（${q.name}(${code}·${acctLbl}) 现价 ${q.price.toFixed(2)} 破均线）！\n👉 立刻卖出：${diveSell}，挂 ${sellRng} 元（大盘不对劲该跑先跑，余仓守止损 ${activeStop.toFixed(2)}）！`,
+          },
+        };
+      }
+    }
   }
 
   if (fireAlert && res.alert) {
@@ -1116,18 +1139,19 @@ function renderRhythmGuard() {
   let badge = rg0.badge || "🟢 节奏平稳绿灯";
   let statusTxt = rg0.status_txt || "正在监测大盘节奏与盘中防跳水...";
   if (shPx > 0 && shMa5 > 0) {
-    if ((shDropHi <= -0.90 && shPct <= -0.25) || (shDropHi <= -0.75 && cyDropHi <= -1.45)) {
+    const cyPct = cy ? Number(cy.chgPct || 0) : 0;
+    if ((shDropHi <= -0.90 && shPct <= -0.25) || (shDropHi <= -0.75 && cyDropHi <= -1.45) || shPct <= -1.8 || cyPct <= -2.5) {
       lvl = "red";
-      badge = "🔴 午后防跳水红灯";
-      statusTxt = `上证自高点回落 ${shDropHi.toFixed(2)}%（创业板 ${cyDropHi.toFixed(2)}%），盘中跳水风险升高：暂停追涨新买点`;
+      badge = "🔴 盘中跳水警报 · 该跑跑";
+      statusTxt = `上证自高点回落 ${shDropHi.toFixed(2)}%（创业板 ${cyDropHi.toFixed(2)}%），大盘不对劲跳水：立刻停买，弱势/重仓股该跑先减、绝不扛单`;
     } else if (!shAboveMa5) {
       lvl = "gray";
-      badge = "⚪ 线下防守灯";
-      statusTxt = `上证(${shPx.toFixed(0)})在 MA5(${shMa5.toFixed(0)}) 下方，管住手控仓防弱市飞刀`;
+      badge = "⚪ 大盘不对劲 · 建议空仓或轻仓(≤2成)";
+      statusTxt = `上证(${shPx.toFixed(0)})低于 MA5(${shMa5.toFixed(0)})，严控手痒重仓、降低盈利预期，破 -5%/-6.5% 止损果断砍`;
     } else if ((shDropHi <= -0.55 && belowMid) || (upRatio < 42 && shPct > 0.2)) {
       lvl = "warn";
-      badge = "🟡 冲高分化黄灯";
-      statusTxt = `上证自高点回吐 ${shDropHi.toFixed(2)}% 或个股偏弱(红盘 ${upRatio.toFixed(0)}%)：忌追高，盯紧下午承接`;
+      badge = "🟡 分化走弱黄灯 · 控轻仓(≤3~5成)+降预期";
+      statusTxt = `上证自高点回吐 ${shDropHi.toFixed(2)}% 或个股偏弱(红盘 ${upRatio.toFixed(0)}%)：别重仓追高，有肉先兑现、降低预期`;
     } else {
       lvl = "green";
       badge = "🟢 节奏平稳绿灯";
