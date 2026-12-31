@@ -298,14 +298,19 @@
   </div>
 
   <div id="rhythmGuardBar" class="rhythm-bar">
-    <div class="rhythm-head">
-      <span id="rgBadge" class="tag ok">❤️ 节奏平稳开红</span>
-      <span id="rgStatus" style="font-weight:600;color:#111827;">正在监测大盘节奏与盘中防跳水...</span>
+    <div class="rhythm-head" style="justify-content:space-between;width:100%;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="rgBadge" class="tag ok">❤️ 大盘很安全</span>
+        <span id="rgStatus" style="font-weight:700;color:#241618;">正在监测大盘危不危险...</span>
+      </div>
+      <span id="rgFreshBadge" style="font-size:11px;font-weight:600;opacity:0.86;padding:2px 8px;border-radius:999px;background:#fff5f6;border:1px solid rgba(190,18,60,0.16);">-</span>
     </div>
-    <div class="rhythm-lines">
-      <div id="rgLine1">-</div>
-      <div id="rgLine2">-</div>
-      <div id="rgLine3">-</div>
+    <div id="rgTableWrap">
+      <div class="rhythm-lines">
+        <div id="rgLine1">-</div>
+        <div id="rgLine2">-</div>
+        <div id="rgLine3">-</div>
+      </div>
     </div>
   </div>
 
@@ -450,7 +455,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270101_RED_V2";
+const FRIEND_UI_VER = "20270101_RED_V3";
 function forceHardReload() {
   const targetVer = state.feed?.ui_version || String(Date.now());
   try {
@@ -1198,44 +1203,86 @@ function renderRhythmGuard() {
   const upRatio = Number(rg0.up_ratio_pct ?? 50);
 
   let lvl = rg0.level || "green";
-  let badge = rg0.badge || "❤️ 节奏平稳开红";
-  let statusTxt = rg0.status_txt || "正在监测大盘节奏与盘中防跳水...";
+  let badge = rg0.badge || "❤️ 大盘很安全 · 不危险";
+  let statusTxt = rg0.status_txt || "正在监测大盘危不危险...";
+  let rows = Array.isArray(rg0.rows) ? rg0.rows : null;
+  const shNowR = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Shanghai" }));
+  const shDayR = shNowR.getDay(), shMinR = shNowR.getHours() * 60 + shNowR.getMinutes();
+  const inSessR = shDayR >= 1 && shDayR <= 5 && ((shMinR >= 555 && shMinR <= 691) || (shMinR >= 780 && shMinR <= 905));
+  const qClkR = sh?.date ? `${sh.date} ${sh.time || ""}`.trim() : "";
+  const freshRg = inSessR
+    ? `⚡ 盘中每 3 秒实时重算（${qClkR || "连线中"}）`
+    : `🌙 当前休市 · 展示最近收盘大盘（${qClkR || "开盘每3秒刷新"}）`;
+
   if (shPx > 0 && shMa5 > 0) {
     const cyPct = cy ? Number(cy.chgPct || 0) : 0;
+    const diff5 = shPx - shMa5;
+    const diff20 = shMa20 > 0 ? (shPx - shMa20) : 0;
+    const divePx = Math.round((shHi || shPx) * 0.991);
+    const resP = Math.round(shMa20 > shPx * 1.003 ? shMa20 : shPx * 1.02);
     if ((shDropHi <= -0.90 && shPct <= -0.25) || (shDropHi <= -0.75 && cyDropHi <= -1.45) || shPct <= -1.8 || cyPct <= -2.5) {
       lvl = "red";
-      badge = "🔴 盘中跳水警报 · 该跑跑";
-      statusTxt = `上证自高点回落 ${shDropHi.toFixed(2)}%（创业板 ${cyDropHi.toFixed(2)}%），大盘不对劲跳水：立刻停买，弱势/重仓股该跑先减、绝不扛单`;
+      badge = "🚨 大盘危险在跳水 · 赶紧停买降仓！";
+      statusTxt = `危险！上证从高点猛砸了 ${shDropHi.toFixed(2)}%（创业板 ${cyDropHi.toFixed(2)}%）：新票一律停买，手里弱势票先跑一半保本金！`;
     } else if (!shAboveMa5) {
+      const gap5 = Math.max(0, shMa5 - shPx);
       lvl = "gray";
-      badge = "⚪ 大盘不对劲 · 建议空仓或轻仓(≤2成)";
-      statusTxt = `上证(${shPx.toFixed(0)})低于 MA5(${shMa5.toFixed(0)})，严控手痒重仓、降低盈利预期，破 -5%/-6.5% 止损果断砍`;
+      if (gap5 <= shPx * 0.006 && gap5 > 0) {
+        badge = `🟡 差点翻盘 · 上证再涨 +${gap5.toFixed(0)} 点就踩上5日线！`;
+        statusTxt = `现在还压在安全线(${shMa5.toFixed(0)})下面，但只差 +${gap5.toFixed(0)} 点就踩上去了！踩上 ${shMa5.toFixed(0)} 就转安全，没踩上先管住手轻仓等！`;
+      } else {
+        badge = "🚨 大盘破位很危险 · 建议空仓或轻仓(≤2成)";
+        statusTxt = `危险！上证(${shPx.toFixed(0)})掉在 5 日安全底(${shMa5.toFixed(0)})下方 -${gap5.toFixed(0)} 点：千万别手痒重仓抄底，破止损果断跑！`;
+      }
     } else if ((shDropHi <= -0.55 && belowMid) || (upRatio < 42 && shPct > 0.2)) {
       lvl = "warn";
-      badge = "🟡 分化走弱黄灯 · 控轻仓(≤3~5成)+降预期";
-      statusTxt = `上证自高点回吐 ${shDropHi.toFixed(2)}% 或个股偏弱(红盘 ${upRatio.toFixed(0)}%)：别重仓追高，有肉先兑现、降低预期`;
+      badge = "⚠️ 大盘分化走弱 · 少买别追高，防午后跳水";
+      statusTxt = `不算暴跌但盘面暗弱（高点回吐 ${shDropHi.toFixed(2)}%，红盘仅 ${upRatio.toFixed(0)}%）：手里赚到的先兑现一半，只留半仓别乱加！`;
     } else if (shMa20 > 0 && shPx < shMa20) {
+      const gap20 = Math.max(0, shMa20 - shPx);
       lvl = "warn";
-      badge = "🟡 MA5线上但MA20线下 · 半仓上限+降预期";
-      statusTxt = `上证虽稳 MA5(${shMa5.toFixed(0)}) 但仍压在 MA20(${shMa20.toFixed(0)}) 下方，中期未转强：新仓半仓上限、降低盈利预期`;
+      badge = `🟡 半安全 · 稳住MA5，离踩上20日线差 +${gap20.toFixed(0)} 点`;
+      statusTxt = `已稳在 5 日线(${shMa5.toFixed(0)})上不算危险，但头上压着 20 日线(${shMa20.toFixed(0)}，还差 +${gap20.toFixed(0)} 点)：强股安心拿，新买最多半仓！`;
+    } else if (diff5 > 0 && diff5 <= shMa5 * 0.0045) {
+      lvl = "warn";
+      badge = `⚠️ 贴近警戒线 · 只比5日安全底高 +${diff5.toFixed(0)} 点`;
+      statusTxt = `目前还在安全线上方但缓冲很薄（再跌 ${diff5.toFixed(0)} 点就破位！）：手里拿稳先别加码，破 ${shMa5.toFixed(0)} 马上减！`;
     } else {
       lvl = "green";
-      badge = "❤️ 节奏平稳开红";
-      statusTxt = `上证站稳 MA5(${shMa5.toFixed(0)}) 且未见大幅跳水(自高点 ${shDropHi >= 0 ? "+" : ""}${shDropHi.toFixed(2)}%)，按纪律运行`;
+      badge = "❤️ 大盘很安全 · 不危险，安心拿仓/放心做！";
+      statusTxt = `放心！上证(${shPx.toFixed(0)})比 5 日安全底(${shMa5.toFixed(0)})高出整整 +${diff5.toFixed(0)} 点，盘中也没跳水：强股安心拿过夜，好票放心做！`;
     }
+    const r1 = shAboveMa5
+      ? { k: "🛡️ 危不危险", cond: `现 ${shPx.toFixed(0)} vs 保命底 ${shMa5.toFixed(0)}`, do: `安全垫还厚 +${diff5.toFixed(0)} 点（${(diff5 / shMa5 * 100).toFixed(1)}%）· 不破 ${shMa5.toFixed(0)} 不危险` }
+      : { k: "🛡️ 危不危险", cond: `现 ${shPx.toFixed(0)} vs 安全底 ${shMa5.toFixed(0)}`, do: `还差 +${Math.max(0, shMa5 - shPx).toFixed(0)} 点踩上 5 日线 · 没站上前先管住手轻仓/空仓` };
+    const r2 = !shAboveMa5
+      ? { k: "🎯 马上看点", cond: `翻盘点：${shMa5.toFixed(0)} 点`, do: `上证只要踩上 ${shMa5.toFixed(0)} 就转安全开闸（红盘 ${upRatio.toFixed(0)}%）` }
+      : (shMa20 > 0 && shPx < shMa20)
+        ? { k: "🎯 马上看点", cond: `强弱关：${shMa20.toFixed(0)} 点(MA20)`, do: `再涨 +${(shMa20 - shPx).toFixed(0)} 点踩上 20 日线彻底走强（红盘 ${upRatio.toFixed(0)}%）` }
+        : { k: "🎯 马上看点", cond: shMa20 > 0 ? `已稳 MA20(${shMa20.toFixed(0)})` : `稳 MA5 上看 ${resP}`, do: `红盘 ${upRatio.toFixed(0)}%${upRatio >= 70 ? "（热盘别追早盘急拉）" : ""} · 上方压力 ${resP}` };
+    const r3 = {
+      k: "🚨 跌到哪跑",
+      cond: `跳水 ${divePx} 或破 ${shMa5.toFixed(0)}`,
+      do: `盘中砸到 ${divePx} 附近或破 ${shMa5.toFixed(0)} 立刻响铃喊跑（当前 ${shDropHi >= 0 ? "+" : ""}${shDropHi.toFixed(2)}%）`,
+    };
+    rows = [r1, r2, r3];
   }
+
+  const hlRg = (s) => escHtml(s || "").replace(/([+-]\s*\d+(?:\.\d+)?\s*(?:点|%)|[32]\d{3}(?:\.\d+)?)/g, '<span class="adv-hl">$1</span>');
   bar.className = `rhythm-bar ${lvl}`;
   const bEl = document.getElementById("rgBadge");
   bEl.textContent = badge;
   bEl.className = `tag ${lvl === "red" ? "lock" : (lvl === "warn" ? "warn" : (lvl === "gray" ? "" : "ok"))}`;
-  document.getElementById("rgStatus").textContent = statusTxt;
-  document.getElementById("rgLine1").textContent = (shPx > 0 && shMa5 > 0)
-    ? `① 强弱线：上证 ${shPx.toFixed(2)}（${shAboveMa5 ? "站上" : "低于"} MA5 ${shMa5.toFixed(0)}${shMa20 > 0 ? " / MA20 " + shMa20.toFixed(0) : ""}）`
-    : (rg0.line1 || "-");
-  document.getElementById("rgLine2").textContent = rg0.line2 || "-";
-  document.getElementById("rgLine3").textContent = (shMa5 > 0)
-    ? `③ 防跳水线：盘中盯上证是否跌破 MA5(${shMa5.toFixed(0)}) 或自高点回撤超 0.85% 破重心（当前 ${shDropHi >= 0 ? "+" : ""}${shDropHi.toFixed(2)}%）`
-    : (rg0.line3 || "-");
+  const stEl = document.getElementById("rgStatus");
+  if (stEl) stEl.innerHTML = hlRg(statusTxt);
+  const frEl = document.getElementById("rgFreshBadge");
+  if (frEl) frEl.textContent = freshRg;
+  const rgWrap = document.getElementById("rgTableWrap");
+  if (rgWrap && rows && rows.length) {
+    rgWrap.innerHTML = `<table class="adv-table" style="margin-top:4px;"><tbody>` +
+      rows.map((r) => `<tr><td class="adv-k">${escHtml(r.k)}</td><td class="adv-cond">${hlRg(r.cond)}</td><td class="adv-do">${hlRg(r.do)}</td></tr>`).join("") +
+      `</tbody></table>`;
+  }
 }
 
 function getMergedVip() {
