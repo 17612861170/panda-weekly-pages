@@ -427,7 +427,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270101_BG_V2";
+const FRIEND_UI_VER = "20270101_BG_V3";
 function forceHardReload() {
   const targetVer = state.feed?.ui_version || String(Date.now());
   try {
@@ -1731,7 +1731,7 @@ async function fetchFriendStockMeta(code) {
   const cut30 = new Date(nowMs - 30 * 86400 * 1000).toISOString().slice(0, 10);
 
   const f10Url = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=REPORT_DATE_NAME,KCFJCXSYJLRTZ,DJD_DEDUCTDPNP_YOY,ZCFZL,MGJYXJJE,PARENTNETPROFIT&filter=(SECUCODE%3D%22${secucode}%22)&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
-  const ulUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LIFT_STAGE&columns=SECURITY_CODE,FREE_DATE,FREE_RATIO&filter=(SECURITY_CODE%3D%22${c}%22)(FREE_DATE%3E%3D%22${loDt}%22)(FREE_DATE%3C%3D%22${hiDt}%22)&pageSize=3&sortColumns=FREE_DATE&sortTypes=1`;
+  const ulUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LIFT_STAGE&columns=SECURITY_CODE,FREE_DATE,FREE_RATIO&filter=(SECURITY_CODE%3D%22${c}%22)(FREE_DATE%3E%3D'${loDt}')(FREE_DATE%3C%3D'${hiDt}')&pageSize=3&sortColumns=FREE_DATE&sortTypes=1`;
   const annUrl = `https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=30&page_index=1&ann_type=A&stock_list=${c}`;
 
   const [f10Res, ulRes, annRes] = await Promise.all([fetchJsonT(f10Url), fetchJsonT(ulUrl), fetchJsonT(annUrl)]);
