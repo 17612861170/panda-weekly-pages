@@ -198,6 +198,18 @@
   .bodyguard-banner.red { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
   .bodyguard-banner.warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
   .bodyguard-banner.green { background: #ecfdf5; border-color: #86efac; color: #065f46; }
+  .live-advisor-banner {
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin: 8px 0 8px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .live-advisor-banner.tone-run { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .live-advisor-banner.tone-trim { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+  .live-advisor-banner.tone-hold, .live-advisor-banner.tone-buy { background: #ecfdf5; border-color: #86efac; color: #065f46; }
+  .live-advisor-banner.tone-wait { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
   @media (max-width: 900px) { .rhythm-lines { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -313,6 +325,7 @@
           <div class="card-sub" id="chartChg">-</div>
         </div>
       </div>
+      <div id="liveAdvisorBanner" class="live-advisor-banner" style="display:none;"></div>
       <div id="bodyguardBanner" class="bodyguard-banner" style="display:none;"></div>
       <canvas id="kCanvas" width="760" height="290"></canvas>
       <div class="diag-box" id="diagBox">
@@ -1708,7 +1721,8 @@ async function fetchFriendStockMeta(code) {
   const c = String(code || "").trim();
   if (!/^\d{6}$/.test(c)) return null;
   const cached = state.stockMeta[c];
-  if (cached && (Date.now() - cached.ts < 300000) && cached.f10Ok && cached.ulOk && cached.regOk) {
+  const tickFresh = cached && (Date.now() - Number(cached.tickTs || 0) < 20000);
+  if (cached && (Date.now() - cached.ts < 300000) && cached.f10Ok && cached.ulOk && cached.regOk && tickFresh) {
     return cached;
   }
   const secucode = `${c}.${c.startsWith("6") ? "SH" : "SZ"}`;
@@ -1733,9 +1747,11 @@ async function fetchFriendStockMeta(code) {
   const f10Url = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=REPORT_DATE_NAME,KCFJCXSYJLRTZ,DJD_DEDUCTDPNP_YOY,ZCFZL,MGJYXJJE,PARENTNETPROFIT&filter=(SECUCODE%3D%22${secucode}%22)&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
   const ulUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LIFT_STAGE&columns=SECURITY_CODE,FREE_DATE,FREE_RATIO&filter=(SECURITY_CODE%3D%22${c}%22)(FREE_DATE%3E%3D'${loDt}')(FREE_DATE%3C%3D'${hiDt}')&pageSize=3&sortColumns=FREE_DATE&sortTypes=1`;
   const annUrl = `https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=30&page_index=1&ann_type=A&stock_list=${c}`;
+  const isShM = c.startsWith("6") || c.startsWith("9");
+  const fenShiUrl = `https://push2ex.eastmoney.com/getStockFenShi?pagesize=6000&ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wzfscj&cb=&pageindex=0&id=${c}${isShM ? "1" : "2"}&sort=1&ft=1&code=${c}&market=${isShM ? "1" : "0"}`;
 
-  const [f10Res, ulRes, annRes] = await Promise.all([fetchJsonT(f10Url), fetchJsonT(ulUrl), fetchJsonT(annUrl)]);
-  const out = { ts: Date.now(), f10Ok: false, ulOk: false, regOk: false, f10: null, unlockHits: [], regBlack: [], regRecent: [] };
+  const [f10Res, ulRes, annRes, tickRes] = await Promise.all([fetchJsonT(f10Url), fetchJsonT(ulUrl), fetchJsonT(annUrl), fetchJsonT(fenShiUrl, 2800)]);
+  const out = { ts: Date.now(), tickTs: Date.now(), f10Ok: false, ulOk: false, regOk: false, tickOk: false, superNetWan: 0, bigNetWan: 0, smallNetWan: 0, ratio: 1.0, f10: null, unlockHits: [], regBlack: [], regRecent: [] };
 
   if (f10Res && f10Res.result && Array.isArray(f10Res.result.data) && f10Res.result.data.length) {
     out.f10Ok = true;
@@ -1764,6 +1780,34 @@ async function fetchFriendStockMeta(code) {
       } else if (dt >= cut30 && /监管警示|减持计划|减持股份|业绩预亏|首亏|续亏|火灾|爆炸|重大事故|安全事故|变更会计师事务所/.test(title) && !/续聘|停产检修/.test(title)) {
         out.regRecent.push(`${dt} ${title.slice(0, 18)}`);
       }
+    }
+  }
+  const rawTicks = tickRes?.data?.data;
+  if (Array.isArray(rawTicks)) {
+    let bAmt = 0, sAmt = 0, bCnt = 0, sCnt = 0, supB = 0, supS = 0, bigB = 0, bigS = 0, smB = 0, smS = 0;
+    for (const tk of rawTicks) {
+      if (Number(tk?.t || 0) < 92500) continue;
+      const bs = Number(tk?.bs || 0);
+      if (bs !== 1 && bs !== 2) continue;
+      const amt = (Number(tk?.p || 0) / 1000) * Number(tk?.v || 0) * 100;
+      if (bs === 2) {
+        bCnt++; bAmt += amt;
+        if (amt >= 5000000) supB += amt;
+        if (amt >= 1000000) bigB += amt; else if (amt < 200000) smB += amt;
+      } else {
+        sCnt++; sAmt += amt;
+        if (amt >= 5000000) supS += amt;
+        if (amt >= 1000000) bigS += amt; else if (amt < 200000) smS += amt;
+      }
+    }
+    if (bCnt + sCnt > 0) {
+      const avgB = bCnt > 0 ? bAmt / bCnt : 0;
+      const avgS = sCnt > 0 ? sAmt / sCnt : 0;
+      out.tickOk = true;
+      out.superNetWan = Math.round((supB - supS) / 10000);
+      out.bigNetWan = Math.round((bigB - bigS) / 10000);
+      out.smallNetWan = Math.round((smB - smS) / 10000);
+      out.ratio = +(avgS > 0 ? (avgB / avgS) : (avgB > 0 ? 2.0 : 1.0)).toFixed(2);
     }
   }
   state.stockMeta[c] = out;
@@ -1841,6 +1885,71 @@ function buildBodyguardVerdict(code, q, kl, meta = null) {
   return { level, badge, acctLbl, blockers, cautions, liveFinNote, supTxt, poolHit };
 }
 
+function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
+  const el = document.getElementById("liveAdvisorBanner");
+  if (!el) return;
+  const c0 = Number(q?.price || 0);
+  const chg0 = Number(q?.chgPct || 0);
+  const vwap = Number(q?.vwap || c0);
+  const ma5 = Number(kl?.ma5 || 0);
+  const sh = state.quotes["sh000001"], shKl = state.klines["sh000001"];
+  const shPx = Number(sh?.price || 0), shHi = Number(sh?.high || shPx), shPct = Number(sh?.chgPct || 0), shMa5 = Number(shKl?.ma5 || 0);
+  const shDropHi = shHi > 0 && shPx > 0 ? ((shPx - shHi) / shHi * 100) : 0;
+  const shDive = shDropHi <= -0.9 && shPct <= -0.3;
+  const shBad = shPx > 0 && shMa5 > 0 && shPx < shMa5;
+  const isCyb = String(code || "").startsWith("300") || String(code || "").startsWith("301");
+  const outerH = Math.round(Number(q?.outerVol || 0)), innerH = Math.round(Number(q?.innerVol || 0));
+  const tickOk = Boolean(meta?.tickOk);
+  const superNet = Number(meta?.superNetWan || 0), bigNet = Number(meta?.bigNetWan || 0), smallNet = Number(meta?.smallNetWan || 0), ratio = Number(meta?.ratio || 1);
+  const bg = buildBodyguardVerdict(code, q, kl, meta);
+
+  let flowPlain = "";
+  if (tickOk) {
+    if (chg0 >= (isCyb ? 19.3 : 9.3)) flowPlain = `🔥 已封死涨停板（超大单 ${superNet >= 0 ? "+" : ""}${superNet}万 · 均买 ${ratio}x），封板后砸单都记内盘不用慌。`;
+    else if ((superNet >= 300 || bigNet >= 500) && ratio >= 1.1) flowPlain = `🐋 大单净流入 ${bigNet >= 0 ? "+" : ""}${bigNet}万（超大单 ${superNet >= 0 ? "+" : ""}${superNet}万 / 小单 ${smallNet >= 0 ? "+" : ""}${smallNet}万 · 均买 ${ratio}x）→ 真主力大单在拉。`;
+    else if (chg0 > 0.3 && bigNet <= -300 && smallNet > 0) flowPlain = `🚨 假拉警戒！股价红但大单流出 ${bigNet}万（小单接了 +${smallNet}万）→ 是小单在拉、大单悄悄在出。`;
+    else if (bigNet <= -300) flowPlain = `🔴 大单流出较多（净出 ${bigNet}万 / 超大单 ${superNet >= 0 ? "+" : ""}${superNet}万）→ 主资金往外撤，卖压偏重。`;
+    else if (chg0 <= 0 && bigNet >= 300) flowPlain = `🟢 股价微调但大单净买 +${bigNet}万（小单割出 ${smallNet}万）→ 大资金低位承接护盘。`;
+    else flowPlain = `⚪ 大单净流 ${bigNet >= 0 ? "+" : ""}${bigNet}万 / 小单 ${smallNet >= 0 ? "+" : ""}${smallNet}万（均买 ${ratio}x）→ 正常换手震荡。`;
+  } else if (outerH || innerH) {
+    const netPct = (outerH - innerH) / Math.max(1, outerH + innerH) * 100;
+    flowPlain = `📊 盘口成交：外盘买 ${outerH}手 vs 内盘卖 ${innerH}手（差 ${netPct >= 0 ? "+" : ""}${netPct.toFixed(1)}%）→ ${netPct >= 5 ? "买盘占优" : (netPct <= -5 ? "卖盘偏重" : "买卖打平")}。`;
+  } else {
+    flowPlain = "⏳ 暂未拉到盘中逐笔大单，开盘交易时段自动更新。";
+  }
+
+  let tone = "wait", actPlain = "", actDetail = "";
+  const stopPx = Number(hold?.stopPrice || (c0 > 0 ? +(c0 * (isCyb ? 0.935 : 0.95)).toFixed(2) : 0));
+  const belowVw = vwap > 0 && c0 > 0 && c0 < vwap * 0.997;
+  if (hold) {
+    const cost = Number(hold.buyPrice || 0);
+    const pnl = cost > 0 && c0 > 0 ? `（${c0 >= cost ? "赚" : "亏"} ${((c0 - cost) / cost * 100).toFixed(1)}%）` : "";
+    if (chg0 >= (isCyb ? 19.3 : 9.3)) {
+      tone = "hold"; actPlain = `🔥 封死涨停 · 稳稳继续拿着${pnl}`; actDetail = "封板豁免卖点，明天再看溢价或开板去留。";
+    } else if (stopPx > 0 && c0 <= stopPx) {
+      tone = "run"; actPlain = `🚨 破止损底(${stopPx}) · 快跑全卖${pnl}`; actDetail = "绝不扛单幻想做T，挂比现价低几分直接出。";
+    } else if (shDive && (belowVw || chg0 < 0)) {
+      tone = "run"; actPlain = `🔴 大盘跳水 + 这票走弱 · 该跑先减${pnl}`; actDetail = `反抽过不了分时均线 ${vwap.toFixed(2)} 就先兑现减仓。`;
+    } else if (tickOk && chg0 > 0.3 && bigNet <= -800 && smallNet > 0) {
+      tone = "trim"; actPlain = `🟠 小单拉大单出(${bigNet}万) · 先卖一半落袋${pnl}`; actDetail = `趁红盘先锁大头，剩仓守均线或止损 ${stopPx}。`;
+    } else if (!belowVw && (ma5 <= 0 || c0 >= ma5) && (!tickOk || bigNet >= -300)) {
+      tone = "hold"; actPlain = `🟢 试试继续拿着${pnl}（踩稳均线没破位）`; actDetail = `现价站稳分时均线 ${vwap.toFixed(2)}，守好止损 ${stopPx} 不用瞎折腾。`;
+    } else {
+      tone = "wait"; actPlain = `🟡 轻拿多看一眼${pnl}（还没破止损但偏弱）`; actDetail = `先看能否放量收回 ${vwap.toFixed(2)} 且大单回流；破 ${stopPx} 无条件跑。`;
+    }
+  } else {
+    if (bg.blockers.length) { tone = "run"; actPlain = `🔴 别买 · 带硬伤先绕开（${bg.blockers[0]}）`; actDetail = "红牌排雷不碰。"; }
+    else if (shDive) { tone = "run"; actPlain = "🔴 大盘正在跳水 · 停买观望不接刀"; actDetail = "等指数止跌再说。"; }
+    else if (tickOk && chg0 > 0.3 && bigNet <= -500 && smallNet > 0) { tone = "trim"; actPlain = `🟠 别追 · 小单拉大单流出(${bigNet}万)`; actDetail = "谨防假阳诱多套人。"; }
+    else if (tickOk && bigNet >= 500 && !belowVw && bg.level === "green") { tone = "buy"; actPlain = `🟢 大单抢筹(+${bigNet}万) + 绿灯 · 踩稳 ${vwap.toFixed(2)} 可轻试`; actDetail = `严守硬止损 ${stopPx}。`; }
+    else if (shBad) { tone = "wait"; actPlain = "⚪ 大盘在5日线下方 · 建议空仓或极轻仓"; actDetail = "少动多看，别逆势硬买。"; }
+    else { tone = "wait"; actPlain = `🟡 观望中（大单 ${bigNet >= 0 ? "+" : ""}${bigNet}万）· 等大单转正稳均线再跟`; actDetail = `参考止损 ${stopPx}。`; }
+  }
+  el.className = `live-advisor-banner tone-${tone}`;
+  el.style.display = "block";
+  el.innerHTML = `<div style="font-size:13px;font-weight:800;">💬 盘中建议：${escHtml(actPlain)}</div><div style="margin-top:2px;">${escHtml(actDetail)}</div><div style="margin-top:4px;font-weight:700;">💰 资金拆解：${escHtml(flowPlain)}</div>`;
+}
+
 function renderBodyguardBanner(code, q, kl, meta = null) {
   const bEl = document.getElementById("bodyguardBanner");
   if (!bEl) return;
@@ -1883,11 +1992,13 @@ async function selectStock(code) {
       `<span style="color:#7c3aed">MA60: ${kl.ma60}</span>` +
       `<span>20日高/低: ${kl.high20} / ${kl.low20}</span>`;
     drawChart(kl, q, hold);
+    renderLiveAdvisorBanner(c, q, kl, state.stockMeta[c] || null, hold);
     renderBodyguardBanner(c, q, kl, state.stockMeta[c] || null);
     renderDiagnosis(c, q, kl, hold, state.stockMeta[c] || null);
   }
   metaP.then((meta) => {
     if (state.selectedCode === c && meta && state.klines[sym]) {
+      renderLiveAdvisorBanner(c, state.quotes[sym], state.klines[sym], meta, hold);
       renderBodyguardBanner(c, state.quotes[sym], state.klines[sym], meta);
       renderDiagnosis(c, state.quotes[sym], state.klines[sym], hold, meta);
     }
