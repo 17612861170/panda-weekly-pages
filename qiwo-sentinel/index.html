@@ -815,8 +815,10 @@ function evaluateHoldAlert(p, q, kl, fireAlert = true) {
   const isChiNext = code.startsWith("300") || code.startsWith("301");
   const acctLbl = isChiNext ? "创业板" : "主板";
   const heldSh = Math.round(Number(p.shares || 0));
+  const sh70 = heldSh >= 200 ? Math.max(100, Math.min(heldSh - 100, Math.round((heldSh * 0.7) / 100) * 100)) : heldSh;
   const sh50 = heldSh >= 200 ? Math.max(100, Math.min(heldSh - 100, Math.round((heldSh * 0.5) / 100) * 100)) : heldSh;
   const sellAllTxt = heldSh > 0 ? `全卖 ${heldSh} 股${fmtSellAmtStr(heldSh, q.price)}` : "全清";
+  const sell70Txt = heldSh >= 200 ? `先卖7成 ${sh70} 股${fmtSellAmtStr(sh70, q.price)}` : sellAllTxt;
   const sell50Txt = heldSh >= 200 ? `先卖5成 ${sh50} 股${fmtSellAmtStr(sh50, q.price)}` : sellAllTxt;
   const sellFast = +(q.price * 0.995).toFixed(2);
   const sellRng = `${sellFast.toFixed(2)}~${q.price.toFixed(2)}`;
@@ -828,30 +830,77 @@ function evaluateHoldAlert(p, q, kl, fireAlert = true) {
   const hhmm = (q.time || "").slice(0, 5);
   const highP = Math.max(Number(q.high || 0), Number(q.price || 0));
 
-  let res = { label: pnlPct >= 0 ? "浮盈持有" : "防守持有", cls: pnlPct >= 0 ? "ok" : "", level: 0, alert: null };
+  // 两级防洗飞保本盾（与 trading_core.evaluate_position_exit_core 完全一致：+4.5%->+0.5%保本盾，+6.5%->+2.5%锁利）
+  const bars = Array.isArray(kl?.bars) ? kl.bars : [];
+  let priorPostHigh = 0;
+  for (const b of bars) {
+    if (b && b.date && (!p.buyDate || b.date > p.buyDate) && b.date < tDate) {
+      priorPostHigh = Math.max(priorPostHigh, Number(b.high || 0));
+    }
+  }
+  const peakAny = Math.max(priorPostHigh, highP);
+  const priorOut = isT1 && (
+    priorPostHigh >= cost * 1.045 ||
+    (priorPostHigh >= cost * 1.035 && Number(kl?.ma20 || 0) > cost * 1.008 && priorPostHigh >= Number(kl?.ma20 || 0) * 0.993)
+  );
+  const stepHigh = isT1 && (priorPostHigh >= cost * 1.065 || highP >= cost * 1.065);
+  const stepOut = isT1 && (
+    priorOut ||
+    stepHigh ||
+    highP >= cost * 1.045 ||
+    (Number(kl?.ma20 || 0) > cost * 1.025 && peakAny >= Number(kl.ma20) * 0.995)
+  );
+  const beFloor = +(cost * (stepHigh ? 1.025 : 1.005)).toFixed(2);
+  const beLbl = stepHigh ? "+2.5%锁利" : "+0.5%保本盾";
+  const activeStop = stepOut ? Math.max(stopP, beFloor) : stopP;
 
-  // 1) Hard stop-loss (30 min cooldown)
-  if (q.price <= stopP) {
+  let res = { label: pnlPct >= 0 ? (stepOut ? `🛡️已推${beLbl}` : "浮盈持有") : "防守持有", cls: pnlPct >= 0 ? "ok" : "", level: 0, alert: null };
+
+  // 1) Two-step breakeven shield OR hard stop-loss
+  if (q.price <= activeStop) {
+    const isShieldHit = Boolean(stepOut && q.price >= stopP);
     res = {
-      label: isT1 ? "🚨破止损快跑" : "⚠️破止损(T+1)",
+      label: isT1 ? (isShieldHit ? `🚨锁利(${beLbl})` : "🚨破止损快跑") : "⚠️破止损(T+1)",
       cls: "lock",
       level: 4,
       alert: isT1 ? {
         key: `STOP_${code}`,
         critical: true,
         cd: 1800,
-        text: `🚨【硬止损警报】${q.name}(${code}·${acctLbl}) 现价 ${q.price.toFixed(2)} 已跌破止损线 ${stopP.toFixed(2)}（浮亏 ${pnlPct.toFixed(1)}%），请果断离场！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellRng} 元直接离场！`,
+        text: isShieldHit
+          ? `🚨【锁利结账(${beLbl})】${q.name}(${code}·${acctLbl}) 现价 ${q.price.toFixed(2)} 回落触及锁利保底线 ${beFloor.toFixed(2)}！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellRng} 元直接锁利落袋！`
+          : `🚨【硬止损警报】${q.name}(${code}·${acctLbl}) 现价 ${q.price.toFixed(2)} 已跌破止损线 ${stopP.toFixed(2)}（浮亏 ${pnlPct.toFixed(1)}%），请果断离场！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellRng} 元直接离场！`,
       } : null,
     };
   }
-  // 2) Nearest major resistance (MA30/MA60) full take-profit, non-limit-up only!
+  // 2) Unified take-profit & strong/weak MA5/MA10 protection (non-limit-up only!)
   else if (isT1 && !isLimitUp && kl) {
     const upperCap = calcUpperCap(cost, kl);
     const sh = state.quotes["sh000001"];
     const shKl = state.klines["sh000001"];
+    const shAboveMa5 = Boolean(sh && shKl && shKl.ma5 > 0 && sh.price >= shKl.ma5);
     const weakMkt = Boolean(sh && shKl && shKl.ma5 > 0 && sh.price < shKl.ma5);
+    const ma5 = Number(kl.ma5 || 0), ma10 = Number(kl.ma10 || 0), ma20 = Number(kl.ma20 || 0);
+    const belowVwap = !(q.vwap > 0) || q.price < q.vwap * 0.997;
+    const deepMaHit = shAboveMa5
+      ? (ma5 > 0 && ma10 > 0 && q.price < ma5 * 0.988 && q.price < ma10 * 0.992)
+      : (ma5 > 0 && q.price < ma5 * 0.988);
+    const deepBreak = Boolean((hhmm >= "14:25" || (ma5 > 0 && q.price < ma5 * 0.975)) && deepMaHit && belowVwap && q.chgPct < -1.5);
 
-    if (upperCap > cost * 1.03 && highP >= upperCap * 0.993) {
+    if (deepBreak) {
+      const maTxt = shAboveMa5 ? `有效跌破MA5(${ma5.toFixed(2)})与MA10(${ma10.toFixed(2)})` : `有效跌破MA5(${ma5.toFixed(2)})`;
+      res = {
+        label: "🚨破均线撤退",
+        cls: "lock",
+        level: 4,
+        alert: {
+          key: `MABREAK_${code}`,
+          critical: true,
+          cd: 1800,
+          text: `🚨【真破均线撤退】${q.name}(${code}·${acctLbl}) 现价 ${q.price.toFixed(2)} (${q.chgPct.toFixed(1)}%) ${maTxt}且压在分时均线下方！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellRng} 元果断撤退！`,
+        },
+      };
+    } else if (upperCap > cost * 1.03 && highP >= upperCap * 0.993) {
       const tpHi = Math.max(q.price, upperCap).toFixed(2);
       res = {
         label: "💰抵强压全清",
@@ -877,7 +926,23 @@ function evaluateHoldAlert(p, q, kl, fireAlert = true) {
           text: `💰【冲+8.5%大肉全清】${q.name}(${code}·${acctLbl}) 最高 ${highP.toFixed(2)}（超成本+8.5%未封板，现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%）！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellFast.toFixed(2)}~${tpHi} 元直接全清落袋！`,
         },
       };
-    } else if (weakMkt && highP >= cost * 1.035 && q.price <= highP * 0.985) {
+    } else if (!priorOut && ma20 > cost * 1.008 && highP >= ma20 * 0.993) {
+      const tpHi = Math.max(q.price, ma20).toFixed(2);
+      const isSmall = heldSh > 0 && heldSh < 200;
+      res = {
+        label: "💰抵20日黄线",
+        cls: "lock",
+        level: 3,
+        alert: {
+          key: `MA20TP_${code}`,
+          critical: true,
+          cd: 28800,
+          text: isSmall
+            ? `💰【抵MA20黄线全清】${q.name}(${code}·${acctLbl}) 冲抵 20 日黄线 ${ma20.toFixed(2)}（现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%）！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellFast.toFixed(2)}~${tpHi} 元直接全清收钱！`
+            : `💰【抵MA20黄线卖7成】${q.name}(${code}·${acctLbl}) 冲抵 20 日黄线 ${ma20.toFixed(2)}（现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%）！\n👉 立刻卖出：${sell70Txt}，挂 ${sellFast.toFixed(2)}~${tpHi} 元先落袋大头，余仓推保本线 ${(cost * 1.005).toFixed(2)}！`,
+        },
+      };
+    } else if (weakMkt && highP >= cost * 1.035 && q.price <= highP * 0.985 && pnlPct >= 0.8) {
       res = {
         label: "💰弱市锁利",
         cls: "warn",
@@ -1099,6 +1164,7 @@ function evaluatePublicBuyAlerts() {
   for (const w of watches) {
     const code = String(w.code || "");
     if (!code || heldSet.has(code)) continue;
+    if (w.gateVerified === false) continue;
     if (w.requireShMa5 !== false && !shOk) continue;
     const sym = toSym(code);
     const q = state.quotes[sym], kl = state.klines[sym];
