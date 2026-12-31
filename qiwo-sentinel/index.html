@@ -6,20 +6,20 @@
 <title>起窝研判 · 3秒实盘哨兵在线版</title>
 <style>
   :root {
-    --bg: #f4f7f6;
+    --bg: #fdf5f6;
     --card: #ffffff;
-    --border: #e5ece9;
-    --text: #16241f;
-    --muted: #667871;
-    --brand: #0e7a57;
-    --brand-soft: #e8f5ef;
+    --border: #f3d6da;
+    --text: #241618;
+    --muted: #786468;
+    --brand: #c81e1e;
+    --brand-soft: #fff1f2;
     --red: #d93025;
     --red-soft: #fdecea;
-    --green: #0f8a5f;
-    --green-soft: #e6f6f0;
+    --green: #16a34a;
+    --green-soft: #fff1f2;
     --amber: #c97a00;
     --amber-soft: #fff6e5;
-    --shadow: 0 2px 10px rgba(16, 36, 28, 0.04);
+    --shadow: 0 2px 10px rgba(136, 19, 55, 0.05);
   }
   * { box-sizing: border-box; }
   body {
@@ -32,26 +32,29 @@
   .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 14px 48px; }
   .topbar {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 10px; margin-bottom: 12px;
+    gap: 10px; margin-bottom: 12px; padding: 10px 14px; border-radius: 13px;
+    background: linear-gradient(90deg, #fff1f2 0%, #ffffff 55%);
+    border: 1px solid var(--border); border-top: 4px solid #c81e1e;
   }
   .title-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .logo {
-    width: 34px; height: 34px; border-radius: 10px; background: var(--brand); color: #fff;
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, #e11d48, #b91c1c); color: #fff;
     display: grid; place-items: center; font-weight: 800; font-size: 16px;
   }
   .title-box h1 { margin: 0; font-size: 18px; letter-spacing: -0.2px; }
   .pill {
     font-size: 12px; padding: 3px 10px; border-radius: 999px; font-weight: 600;
-    background: var(--green-soft); color: var(--green);
+    background: #fff1f2; color: #be123c; border: 1px solid #fda4af;
   }
-  .pill.warn { background: var(--red-soft); color: var(--red); }
+  .pill.warn { background: #334155; color: #ffffff; border-color: #1e293b; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   button {
     border: 1px solid var(--border); background: #fff; color: var(--text);
     padding: 7px 13px; border-radius: 9px; font-size: 13px; font-weight: 600;
     cursor: pointer; transition: .15s;
   }
-  button:hover { border-color: #b7cbc3; }
+  button:hover { border-color: #fda4af; background: #fff5f6; }
   button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
   button.primary:hover { opacity: .92; }
   button.danger { background: var(--red-soft); color: var(--red); border-color: #f6c9c5; }
@@ -78,7 +81,7 @@
   .alert-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .mini-btn { padding: 4px 10px; font-size: 12px; border-radius: 8px; border: 1px solid #d1d5db; background: #f9fafb; color: #374151; font-weight: 600; cursor: pointer; }
   .mini-btn:hover { background: #f3f4f6; }
-  .mini-btn.on { background: #e6f6f0; color: #0f8a5f; border-color: #a7f3d0; }
+  .mini-btn.on { background: #fff1f2; color: #be123c; border-color: #fda4af; }
   .alert-mini-bar { display: none; background: #ffffff; border: 1px solid #fde68a; border-radius: 9px; padding: 8px 10px; font-size: 12px; color: #374151; cursor: pointer; }
   .alert-hist-wrap { display: none; margin-top: 8px; border-top: 1px dashed #fcd34d; padding-top: 8px; }
   .alert-hist-item { background: #fffdf7; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; margin-top: 6px; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
@@ -103,7 +106,7 @@
   .tag {
     display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
   }
-  .tag.ok { background: var(--green-soft); color: var(--green); }
+  .tag.ok { background: #fff1f2; color: #be123c; }
   .tag.lock { background: var(--red-soft); color: var(--red); }
   .tag.warn { background: var(--amber-soft); color: var(--amber); }
 
@@ -129,9 +132,9 @@
   .stock-list { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow-y: auto; }
   .stock-item {
     border: 1px solid var(--border); border-radius: 10px; padding: 10px 11px;
-    cursor: pointer; transition: .12s; background: #fbfdfc;
+    cursor: pointer; transition: .12s; background: #fffcfc;
   }
-  .stock-item:hover, .stock-item.active { border-color: var(--brand); background: #f2faf6; }
+  .stock-item:hover, .stock-item.active { border-color: var(--brand); background: #fff1f2; }
   .s-row1 { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
   .s-name { font-weight: 700; font-size: 14px; }
   .s-code { font-size: 12px; color: var(--muted); margin-left: 4px; font-weight: 500; }
@@ -143,11 +146,11 @@
   .chart-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
   .chart-title { font-size: 20px; font-weight: 800; }
   .chart-ma { font-size: 12px; color: var(--muted); margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; }
-  canvas { width: 100%; height: 290px; display: block; background: #fcfefd; border: 1px solid var(--border); border-radius: 10px; }
+  canvas { width: 100%; height: 290px; display: block; background: #fffdfd; border: 1px solid var(--border); border-radius: 10px; }
 
   .diag-box {
     margin-top: 12px; padding: 11px 13px; border-radius: 10px;
-    background: #f8fbfa; border: 1px solid var(--border); font-size: 13px;
+    background: #fffafa; border: 1px solid var(--border); font-size: 13px;
   }
   .diag-box h3 { margin: 0 0 6px; font-size: 14px; }
   .diag-list { margin: 0; padding-left: 18px; color: #2a3b34; }
@@ -178,7 +181,7 @@
   .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   .empty { text-align: center; padding: 26px 10px; color: var(--muted); font-size: 13px; }
   .rhythm-bar {
-    background: #ffffff; border: 1px solid var(--border); border-left: 4px solid #10b981;
+    background: #ffffff; border: 1px solid var(--border); border-left: 4px solid #e11d48;
     border-radius: 10px; padding: 9px 12px; margin-bottom: 12px;
     display: flex; flex-direction: column; gap: 4px; font-size: 12px;
   }
@@ -195,9 +198,9 @@
     font-size: 12px;
     line-height: 1.55;
   }
-  .bodyguard-banner.red { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .bodyguard-banner.red { background: #fee2e2; border: 2px solid #b91c1c; color: #7f1d1d; }
   .bodyguard-banner.warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
-  .bodyguard-banner.green { background: #ecfdf5; border-color: #86efac; color: #065f46; }
+  .bodyguard-banner.green { background: linear-gradient(135deg, #fff5f6, #fffbeb); border: 1.5px solid #fda4af; color: #9f1239; }
   .live-advisor-banner {
     border-radius: 10px;
     padding: 9px 12px;
@@ -206,9 +209,9 @@
     font-size: 12px;
     line-height: 1.55;
   }
-  .live-advisor-banner.tone-run { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .live-advisor-banner.tone-run { background: #fee2e2; border: 2px solid #b91c1c; color: #7f1d1d; }
   .live-advisor-banner.tone-trim { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
-  .live-advisor-banner.tone-hold, .live-advisor-banner.tone-buy { background: #ecfdf5; border-color: #86efac; color: #065f46; }
+  .live-advisor-banner.tone-hold, .live-advisor-banner.tone-buy { background: linear-gradient(135deg, #fff5f6, #fffbeb); border: 1.5px solid #fda4af; color: #9f1239; }
   .live-advisor-banner.tone-wait { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
   @media (max-width: 900px) { .rhythm-lines { grid-template-columns: 1fr; } }
 </style>
@@ -289,7 +292,7 @@
 
   <div id="rhythmGuardBar" class="rhythm-bar">
     <div class="rhythm-head">
-      <span id="rgBadge" class="tag ok">🟢 节奏平稳绿灯</span>
+      <span id="rgBadge" class="tag ok">❤️ 节奏平稳开红</span>
       <span id="rgStatus" style="font-weight:600;color:#111827;">正在监测大盘节奏与盘中防跳水...</span>
     </div>
     <div class="rhythm-lines">
@@ -440,7 +443,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270101_BG_V3";
+const FRIEND_UI_VER = "20270101_RED_V1";
 function forceHardReload() {
   const targetVer = state.feed?.ui_version || String(Date.now());
   try {
@@ -1127,7 +1130,7 @@ function renderTop() {
     const ok = ma5 > 0 && sh.price >= ma5;
     document.getElementById("shSub").textContent = `${sh.chgPct >= 0 ? "+" : ""}${sh.chgPct.toFixed(2)}% ｜ MA5: ${ma5 ? ma5.toFixed(2) : "-"}`;
     const tag = document.getElementById("shTag");
-    tag.textContent = ma5 ? (ok ? "🟢 线上可操作" : "🚫 线下锁仓") : "同步中";
+    tag.textContent = ma5 ? (ok ? "❤️ 线上可操作" : "🚫 线下锁仓") : "同步中";
     tag.className = "tag " + (ma5 ? (ok ? "ok" : "lock") : "");
   }
   if (cy) {
@@ -1138,7 +1141,7 @@ function renderTop() {
     const ok = ma5 > 0 && cy.price >= ma5;
     document.getElementById("cySub").textContent = `${cy.chgPct >= 0 ? "+" : ""}${cy.chgPct.toFixed(2)}% ｜ MA5: ${ma5 ? ma5.toFixed(2) : "-"}`;
     const tag = document.getElementById("cyTag");
-    tag.textContent = ma5 ? (ok ? "🟢 线上" : "🚫 线下") : "同步中";
+    tag.textContent = ma5 ? (ok ? "❤️ 线上" : "🚫 线下") : "同步中";
     tag.className = "tag " + (ma5 ? (ok ? "ok" : "lock") : "");
   }
 
@@ -1188,7 +1191,7 @@ function renderRhythmGuard() {
   const upRatio = Number(rg0.up_ratio_pct ?? 50);
 
   let lvl = rg0.level || "green";
-  let badge = rg0.badge || "🟢 节奏平稳绿灯";
+  let badge = rg0.badge || "❤️ 节奏平稳开红";
   let statusTxt = rg0.status_txt || "正在监测大盘节奏与盘中防跳水...";
   if (shPx > 0 && shMa5 > 0) {
     const cyPct = cy ? Number(cy.chgPct || 0) : 0;
@@ -1210,7 +1213,7 @@ function renderRhythmGuard() {
       statusTxt = `上证虽稳 MA5(${shMa5.toFixed(0)}) 但仍压在 MA20(${shMa20.toFixed(0)}) 下方，中期未转强：新仓半仓上限、降低盈利预期`;
     } else {
       lvl = "green";
-      badge = "🟢 节奏平稳绿灯";
+      badge = "❤️ 节奏平稳开红";
       statusTxt = `上证站稳 MA5(${shMa5.toFixed(0)}) 且未见大幅跳水(自高点 ${shDropHi >= 0 ? "+" : ""}${shDropHi.toFixed(2)}%)，按纪律运行`;
     }
   }
@@ -1489,15 +1492,15 @@ function renderList() {
   const box = document.getElementById("stockList");
   if (state.tab === "picks") {
     const groups = [
-      { title: "💎 S/A · 🔥主线共振Day1 正选", items: state.feed.picks || [], bg: "#e6f6f0", color: "#0f8a5f" },
+      { title: "💎 S/A · 🔥主线共振Day1 正选", items: state.feed.picks || [], bg: "#fff1f2", color: "#be123c" },
       { title: "🐉 真龙二波", items: state.feed.dragon_wave2 || [], bg: "#fff1f2", color: "#be123c" },
       { title: "⚓ 深坑拧绳 K3（三号引擎·4/4年全赚）", items: state.feed.deep_knot_picks || [], bg: "#eef6ff", color: "#1d4ed8" },
       { title: "🔒 独立观察哨（锁上证≥5日线）", items: state.feed.watch_wall || [], bg: "#f1f5f9", color: "#334155" },
       { title: "🌙 海霞墙（买前必核单季业绩）", items: state.feed.haixia_wall || [], bg: "#fef9c3", color: "#854d0e" },
       { title: "👀 B级临界（仅透明观察·严禁买）", items: state.feed.b_watch || [], bg: "#f3f4f6", color: "#4b5563" },
     ];
-    const banner = `<div style="font-size:12px;padding:8px 10px;border-radius:8px;background:${state.feed.market_safe ? "#e6f6f0" : "#fff6e5"};color:${state.feed.market_safe ? "#0f8a5f" : "#9c5c00"};margin-bottom:6px;">
-      <b>${state.feed.market_safe ? "🟢 大盘线上" : "⚠️ 大盘线下防守"}</b>：${state.feed.market_note || "等待最新扫盘"}<br/>
+    const banner = `<div style="font-size:12px;padding:8px 10px;border-radius:8px;background:${state.feed.market_safe ? "#fff1f2" : "#fff6e5"};color:${state.feed.market_safe ? "#be123c" : "#9c5c00"};margin-bottom:6px;">
+      <b>${state.feed.market_safe ? "❤️ 大盘线上" : "⚠️ 大盘线下防守"}</b>：${state.feed.market_note || "等待最新扫盘"}<br/>
       <span style="color:#778881">扫盘：${state.feed.updated_at || "-"} ｜ 同步：${state.feed.synced_at || "-"}</span>
     </div>`;
     const renderCard = (item) => {
@@ -1516,7 +1519,7 @@ function renderList() {
         if (Number(item.buyBreakout || 0) > 0) trigParts.push(`破${Number(item.buyBreakout).toFixed(2)}`);
         if (Number(item.buyDipLow || 0) > 0 && Number(item.buyDipHigh || 0) > 0) trigParts.push(`踩${Number(item.buyDipLow).toFixed(2)}~${Number(item.buyDipHigh).toFixed(2)}`);
         const trigTxt = trigParts.length ? `触发(${trigParts.join("/")}) ｜ ` : "";
-        planHtml = `<div style="margin-top:5px;padding:4px 7px;border-radius:6px;background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d;font-size:11px;line-height:1.45;">👉 <b>按你本金</b>：${pl.sharesText} ｜ ${trigTxt}上限 <b>${pl.chaseCap.toFixed(2)}</b> ｜ 止损 <b>${pl.stopPrice.toFixed(2)}</b></div>`;
+        planHtml = `<div style="margin-top:5px;padding:4px 7px;border-radius:6px;background:#fff5f6;border:1px solid #fda4af;color:#9f1239;font-size:11px;line-height:1.45;">👉 <b>按你本金</b>：${pl.sharesText} ｜ ${trigTxt}上限 <b>${pl.chaseCap.toFixed(2)}</b> ｜ 止损 <b>${pl.stopPrice.toFixed(2)}</b></div>`;
       }
       const btnHtml = isNoBuy ? "" : `<button class="primary" style="padding:3px 8px;font-size:11px;margin-top:5px;" onclick="event.stopPropagation();quickCopyBuy('${item.code}', ${Number(q?.price || item.price || 0).toFixed(2)})">+ 记为已买</button>`;
       return `<div class="stock-item ${active}" onclick="selectStock('${item.code}')">
@@ -1704,7 +1707,7 @@ function drawChart(kl, q, hold) {
       ctx.fillStyle = color; ctx.fillText(`${label} ${val.toFixed(2)}`, W - pad.r - 82, y - 4);
       ctx.restore();
     };
-    drawHLine(hold.buyPrice, "#0e7a57", "成本");
+    drawHLine(hold.buyPrice, "#b45309", "成本");
     drawHLine(hold.stopPrice, "#d93025", "止损");
   }
 
@@ -1872,7 +1875,7 @@ function buildBodyguardVerdict(code, q, kl, meta = null) {
   if (q && kl?.ma5 && q.price < kl.ma5) cautions.push(`跌破MA5(${kl.ma5.toFixed(2)})`);
   if (q && kl?.ma20 > 0 && ((q.price - kl.ma20) / kl.ma20 * 100) > 12.0) cautions.push("偏离MA20超+12%(防接飞刀)");
 
-  let level = "green", badge = "🟢 绿灯全过闸 · 零硬雷可按信号跟";
+  let level = "green", badge = "❤️ 过闸放行 · 零硬雷可按信号跟";
   if (blockers.length) {
     level = "red";
     badge = "🔴 红牌带硬伤 · 禁重仓/勿盲入";
@@ -1915,7 +1918,7 @@ function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
     else if (bigBull) flowPlain = `🐋 大单很多、是大单主力在猛拉！（大单净买 ${fmtW(bigNet)}，超大单 ${fmtW(superNet)}，小单 ${fmtW(smallNet)}），大钱在往里抢。`;
     else if (chg0 > 0.3 && bigNet <= -300 && smallNet > 0) flowPlain = `🚨 看着红其实是小单散户在拉、大单在偷偷跑！（大单流出 ${fmtW(bigNet)}，小单反接 ${fmtW(smallNet)}），小心诱多。`;
     else if (bigNet <= -300) flowPlain = `🔴 大单流出较多，卖盘比买盘重（大单净出 ${fmtW(bigNet)}，超大单 ${fmtW(superNet)}），大钱在撤。`;
-    else if (chg0 <= 0 && bigNet >= 300) flowPlain = `🟢 别慌！是小单吓跑了、大单还在悄悄护盘买（大单净入 ${fmtW(bigNet)}，小单 ${fmtW(smallNet)}）。`;
+    else if (chg0 <= 0 && bigNet >= 300) flowPlain = `❤️ 别慌！是小单吓跑了、大单还在悄悄护盘买（大单净入 ${fmtW(bigNet)}，小单 ${fmtW(smallNet)}）。`;
     else flowPlain = `⚪ 大单和小单都没怎么使劲（大单 ${fmtW(bigNet)} · 小单 ${fmtW(smallNet)}），正常晃荡换手。`;
   } else if (outerH || innerH) {
     const netPct = (outerH - innerH) / Math.max(1, outerH + innerH) * 100;
@@ -1962,7 +1965,7 @@ function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
       backupLine = `🛡️ 剩半条件单：不跌破 ${stopPx.toFixed(2)} 元拿明天；破位立刻清光。`;
     } else if (!belowVw && (ma5 <= 0 || c0 >= ma5) && (!tickOk || bigNet >= -300)) {
       tone = "hold";
-      actPlain = bigBull ? `🟢 看好明天 · 放心多拿一天（大单在买、走势很稳）${pnl}` : `🟢 暂时不用跑 · 稳在均线上，可多拿一天看明天${pnl}`;
+      actPlain = bigBull ? `🔥 看好明天 · 放心多拿一天（大单在买、走势很稳）${pnl}` : `❤️ 暂时不用跑 · 稳在均线上，可多拿一天看明天${pnl}`;
       actDetail = `现价站稳分时均价 ${vwap.toFixed(2)}，今天不用瞎折腾，底线守死 ${stopPx} 看明天继续冲。`;
       const tpPx = +(c0 * 1.045).toFixed(2);
       orderLine = `📌 当前动作：挂 0 股（拿着不动，${hShares >= 100 ? "全仓 " + hShares + " 股" : "全仓"}留到明天）。`;
@@ -1979,19 +1982,19 @@ function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
     const buyMax = +(buyMid * 1.008).toFixed(2);
     const refShares = c0 > 0 ? Math.max(100, Math.floor((30000 / Math.max(buyMid, 1)) / 100) * 100) : 0;
     if (bg.blockers.length) {
-      tone = "run"; actPlain = `🔴 今天别买 · 带硬雷直接跳过（${bg.blockers[0]}）`; actDetail = "有硬伤的票不碰不接，省心省钱看绿灯好票。";
+      tone = "run"; actPlain = `🔴 今天别买 · 带硬雷直接跳过（${bg.blockers[0]}）`; actDetail = "有硬伤的票不碰不接，省心省钱看健康过闸好票。";
       orderLine = "📌 操作清单：挂 0 股，今天绝对不买。";
-      backupLine = "🛡️ 纪律：只做无立案、无解禁、扣非健康的绿灯票。";
+      backupLine = "🛡️ 纪律：只做无立案、无解禁、扣非健康的过闸好票。";
     } else if (shDive) {
       tone = "run"; actPlain = "🔴 今天管住手别买 · 大盘正在跳水"; actDetail = "大盘不稳时不接飞刀，明天稳了再看。";
       orderLine = "📌 操作清单：挂 0 股，大盘跳水期间管住手。";
-      backupLine = "🛡️ 重看条件：等上证指数止跌企稳再挑绿灯票。";
+      backupLine = "🛡️ 重看条件：等上证指数止跌企稳再挑过闸好票。";
     } else if (tickOk && chg0 > 0.3 && bigNet <= -500 && smallNet > 0) {
       tone = "trim"; actPlain = `🟠 今天别追 · 大单在往外跑(${fmtW(bigNet)})，是小单在拉`; actDetail = "谨防假阳套人，等大单重新买进稳住再说。";
       orderLine = "📌 操作清单：挂 0 股（不追红盘假拉升）。";
       backupLine = `🛡️ 重看条件：回踩 ${buyLow.toFixed(2)} 元且大单转净买后再看。`;
     } else if (bigBull && !belowVw && bg.level === "green") {
-      tone = "buy"; actPlain = `🟢 看好明天 · 大单真在买(${fmtW(bigNet)})且无硬雷，踩稳 ${vwap.toFixed(2)} 可小买`; actDetail = `不追太高过均线的话可小试，买定后破 ${stopPx} 跑。`;
+      tone = "buy"; actPlain = `🔥 看好明天 · 大单真在买(${fmtW(bigNet)})且无硬雷，踩稳 ${vwap.toFixed(2)} 可小买`; actDetail = `不追太高过均线的话可小试，买定后破 ${stopPx} 跑。`;
       orderLine = `📌 参考买法：回踩 ${buyLow.toFixed(2)}~${buyMid.toFixed(2)} 元挂买（每3万参考 ${refShares} 股，最高不追超 ${buyMax.toFixed(2)} 元）。`;
       backupLine = `🛡️ 买定止损：跌破 ${stopPx.toFixed(2)} 元无条件止损，不扛亏损过夜。`;
     } else if (shBad) {
@@ -2083,7 +2086,7 @@ function renderDiagnosis(code, q, kl, hold, meta = null) {
   } else if (bg.cautions.length) {
     list.push(`<span style="color:#b45309;font-weight:700;">🛡️ 买前排雷保镖【🟡 黄灯控轻仓】</span>：${bg.cautions.join("；")}${bg.liveFinNote ? " ｜ " + bg.liveFinNote : ""}`);
   } else {
-    list.push(`<span style="color:#047857;font-weight:700;">🛡️ 买前排雷保镖【🟢 绿灯过闸】</span>：${bg.liveFinNote ? "0立案/35天0解禁 · " + bg.liveFinNote : "已过同屏7道排雷"}`);
+    list.push(`<span style="color:#be123c;font-weight:700;">🛡️ 买前排雷保镖【❤️ 过闸放行】</span>：${bg.liveFinNote ? "0立案/35天0解禁 · " + bg.liveFinNote : "已过同屏7道排雷"}`);
   }
 
   if (sh && shKl?.ma5) {
