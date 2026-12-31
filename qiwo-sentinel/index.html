@@ -1721,7 +1721,7 @@ async function fetchFriendStockMeta(code) {
   const c = String(code || "").trim();
   if (!/^\d{6}$/.test(c)) return null;
   const cached = state.stockMeta[c];
-  const tickFresh = cached && (Date.now() - Number(cached.tickTs || 0) < 20000);
+  const tickFresh = cached && (Date.now() - Number(cached.tickTs || 0) < 10000);
   if (cached && (Date.now() - cached.ts < 300000) && cached.f10Ok && cached.ulOk && cached.regOk && tickFresh) {
     return cached;
   }
@@ -1924,39 +1924,89 @@ function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
     flowPlain = "⏳ 休市时段暂无盘中逐笔大单，开盘后自动实时显示大单/小单谁在拉。";
   }
 
-  let tone = "wait", actPlain = "", actDetail = "";
+  let tone = "wait", actPlain = "", actDetail = "", orderLine = "", backupLine = "";
   const stopPx = Number(hold?.stopPrice || (c0 > 0 ? +(c0 * (isCyb ? 0.935 : 0.95)).toFixed(2) : 0));
   const belowVw = vwap > 0 && c0 > 0 && c0 < vwap * 0.997;
+  const sellFastPx = c0 > 0 ? +(c0 * 0.996).toFixed(2) : 0;
+  const sellPopPx = c0 > 0 ? +Math.max(c0, vwap || c0).toFixed(2) : 0;
+  const hShares = Math.max(0, Math.round(Number(hold?.shares || 0)));
+  const halfShares = hShares >= 200 ? Math.max(100, Math.floor((hShares / 2) / 100) * 100) : hShares;
+  const shNow = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Shanghai" }));
+  const shDay = shNow.getDay(), shMin = shNow.getHours() * 60 + shNow.getMinutes();
+  const inSess = shDay >= 1 && shDay <= 5 && ((shMin >= 555 && shMin <= 691) || (shMin >= 780 && shMin <= 905));
+  const hhmmss = `${String(shNow.getHours()).padStart(2, "0")}:${String(shNow.getMinutes()).padStart(2, "0")}:${String(shNow.getSeconds()).padStart(2, "0")}`;
+  const qClock = q?.date ? `${q.date} ${q.time || ""}`.trim() : hhmmss;
+  const freshTxt = inSess
+    ? `⚡ 盘中自动刷新：股价/买卖指令每 3 秒更新 ｜ 逐笔大单每 10 秒更新（行情 ${qClock}）`
+    : `🌙 当前休市停盘（${qClock}）：展示最近交易日收盘价与全天逐笔大单，开盘后每 3 秒/10 秒自动更新`;
   if (hold) {
     const cost = Number(hold.buyPrice || 0);
     const pnl = cost > 0 && c0 > 0 ? `（${c0 >= cost ? "赚" : "亏"} ${((c0 - cost) / cost * 100).toFixed(1)}%）` : "";
+    const allTxt = hShares >= 100 ? `全部 ${hShares} 股（约 ${(hShares * c0 / 10000).toFixed(2)}万）` : "全部仓位";
+    const halfTxt = hShares >= 200 ? `一半（${halfShares} 股，约 ${(halfShares * sellPopPx / 10000).toFixed(2)}万），留 ${hShares - halfShares} 股看明天` : "一半仓位";
     if (chg0 >= (isCyb ? 19.3 : 9.3)) {
       tone = "hold"; actPlain = `🔥 看好明天 · 封死涨停板，今天不跑、稳稳多拿一天${pnl}`; actDetail = "封板豁免卖点，明天看开盘溢价或开板再定卖不卖。";
+      orderLine = "📌 操作清单：挂 0 股（锁仓过夜），今天一股都不卖。";
+      backupLine = `🛡️ 备用条件单：明天若开板放量下杀跌破 ${(c0 * 0.96).toFixed(2)} 再减半落袋。`;
     } else if (stopPx > 0 && c0 <= stopPx) {
       tone = "run"; actPlain = `🚨 今天必须跑 · 破止损底(${stopPx})了，别扛到明天${pnl}`; actDetail = "绝不幻想做T死扛，今天直接挂低几分卖光保本金。";
+      orderLine = `📌 立刻挂卖：挂单价 ${sellFastPx.toFixed(2)} 元，卖出 ${allTxt}（确保立刻成交）。`;
+      backupLine = "🛡️ 纪律：尾盘无论如何不留亏损破位单过夜。";
     } else if (shDive && (belowVw || chg0 < 0)) {
       tone = "run"; actPlain = `🔴 今天先跑 · 大盘跳水带弱了它（先卖一半或全清）${pnl}`; actDetail = `反抽过不了分时均价 ${vwap.toFixed(2)} 今天就先把仓降下来，不带风险过夜。`;
+      orderLine = `📌 建议挂卖：反抽不过 ${vwap.toFixed(2)} 元，先按 ${sellPopPx.toFixed(2)} 元卖出 ${halfShares >= 100 ? halfTxt : allTxt}。`;
+      backupLine = `🛡️ 备用止损单：跌破 ${stopPx.toFixed(2)} 元无条件清光剩余仓位。`;
     } else if (tickOk && chg0 > 0.3 && bigNet <= -800 && smallNet > 0) {
       tone = "trim"; actPlain = `🟠 今天先卖一半落袋 · 剩半仓看明天${pnl}`; actDetail = `小单拉、大单却流出 ${fmtW(bigNet)}，趁红先落袋一半，剩半守均线或止损 ${stopPx}。`;
+      orderLine = `📌 立刻落袋：挂单价 ${sellPopPx.toFixed(2)}~${(c0 * 1.005).toFixed(2)} 元，卖出 ${halfTxt}。`;
+      backupLine = `🛡️ 剩半条件单：不跌破 ${stopPx.toFixed(2)} 元拿明天；破位立刻清光。`;
     } else if (!belowVw && (ma5 <= 0 || c0 >= ma5) && (!tickOk || bigNet >= -300)) {
       tone = "hold";
       actPlain = bigBull ? `🟢 看好明天 · 放心多拿一天（大单在买、走势很稳）${pnl}` : `🟢 暂时不用跑 · 稳在均线上，可多拿一天看明天${pnl}`;
       actDetail = `现价站稳分时均价 ${vwap.toFixed(2)}，今天不用瞎折腾，底线守死 ${stopPx} 看明天继续冲。`;
+      const tpPx = +(c0 * 1.045).toFixed(2);
+      orderLine = `📌 当前动作：挂 0 股（拿着不动，${hShares >= 100 ? "全仓 " + hShares + " 股" : "全仓"}留到明天）。`;
+      backupLine = `🛡️ 两道条件单：冲高摸 ${tpPx.toFixed(2)} 元附近可先卖一半；跌破 ${stopPx.toFixed(2)} 元自动清仓。`;
     } else {
       tone = "wait"; actPlain = `🟡 先多拿看一会儿 · 还没破止损(${stopPx})，站回 ${vwap.toFixed(2)} 留明天，破底今天跑${pnl}`;
       actDetail = `略弱于均价 ${vwap.toFixed(2)}（别盲补仓）；能站回就留着过夜，只要跌破 ${stopPx} 今天必须跑！`;
+      orderLine = `📌 紧盯阈值：当前先不卖也别补仓；跌破 ${stopPx.toFixed(2)} 元按市价卖出 ${allTxt}。`;
+      backupLine = `🛡️ 过夜条件：收盘前若站回 ${vwap.toFixed(2)} 元且大盘未跳水再留明天，否则减半。`;
     }
   } else {
-    if (bg.blockers.length) { tone = "run"; actPlain = `🔴 今天别买 · 带硬雷直接跳过（${bg.blockers[0]}）`; actDetail = "有硬伤的票不碰不接，省心省钱看绿灯好票。"; }
-    else if (shDive) { tone = "run"; actPlain = "🔴 今天管住手别买 · 大盘正在跳水"; actDetail = "大盘不稳时不接飞刀，明天稳了再看。"; }
-    else if (tickOk && chg0 > 0.3 && bigNet <= -500 && smallNet > 0) { tone = "trim"; actPlain = `🟠 今天别追 · 大单在往外跑(${fmtW(bigNet)})，是小单在拉`; actDetail = "谨防假阳套人，等大单重新买进稳住再说。"; }
-    else if (bigBull && !belowVw && bg.level === "green") { tone = "buy"; actPlain = `🟢 看好明天 · 大单真在买(${fmtW(bigNet)})且无硬雷，踩稳 ${vwap.toFixed(2)} 可小买`; actDetail = `不追太高过均线的话可小试，买定后破 ${stopPx} 跑。`; }
-    else if (shBad) { tone = "wait"; actPlain = "⚪ 大盘偏弱少动手 · 建议空仓或极轻仓，等明天看清再买"; actDetail = "少动多看，严防逆势被套。"; }
-    else { tone = "wait"; actPlain = `🟡 先别急着买 · 等大单明显流入且站稳 ${vwap.toFixed(2)} 再出手`; actDetail = `当前大单净流 ${fmtW(bigNet)}，不盲追高，参考底线止损 ${stopPx}。`; }
+    const buyMid = +(vwap > 0 && c0 > 0 ? Math.min(c0, vwap) : c0).toFixed(2);
+    const buyLow = +(buyMid * 0.992).toFixed(2);
+    const buyMax = +(buyMid * 1.008).toFixed(2);
+    const refShares = c0 > 0 ? Math.max(100, Math.floor((30000 / Math.max(buyMid, 1)) / 100) * 100) : 0;
+    if (bg.blockers.length) {
+      tone = "run"; actPlain = `🔴 今天别买 · 带硬雷直接跳过（${bg.blockers[0]}）`; actDetail = "有硬伤的票不碰不接，省心省钱看绿灯好票。";
+      orderLine = "📌 操作清单：挂 0 股，今天绝对不买。";
+      backupLine = "🛡️ 纪律：只做无立案、无解禁、扣非健康的绿灯票。";
+    } else if (shDive) {
+      tone = "run"; actPlain = "🔴 今天管住手别买 · 大盘正在跳水"; actDetail = "大盘不稳时不接飞刀，明天稳了再看。";
+      orderLine = "📌 操作清单：挂 0 股，大盘跳水期间管住手。";
+      backupLine = "🛡️ 重看条件：等上证指数止跌企稳再挑绿灯票。";
+    } else if (tickOk && chg0 > 0.3 && bigNet <= -500 && smallNet > 0) {
+      tone = "trim"; actPlain = `🟠 今天别追 · 大单在往外跑(${fmtW(bigNet)})，是小单在拉`; actDetail = "谨防假阳套人，等大单重新买进稳住再说。";
+      orderLine = "📌 操作清单：挂 0 股（不追红盘假拉升）。";
+      backupLine = `🛡️ 重看条件：回踩 ${buyLow.toFixed(2)} 元且大单转净买后再看。`;
+    } else if (bigBull && !belowVw && bg.level === "green") {
+      tone = "buy"; actPlain = `🟢 看好明天 · 大单真在买(${fmtW(bigNet)})且无硬雷，踩稳 ${vwap.toFixed(2)} 可小买`; actDetail = `不追太高过均线的话可小试，买定后破 ${stopPx} 跑。`;
+      orderLine = `📌 参考买法：回踩 ${buyLow.toFixed(2)}~${buyMid.toFixed(2)} 元挂买（每3万参考 ${refShares} 股，最高不追超 ${buyMax.toFixed(2)} 元）。`;
+      backupLine = `🛡️ 买定止损：跌破 ${stopPx.toFixed(2)} 元无条件止损，不扛亏损过夜。`;
+    } else if (shBad) {
+      tone = "wait"; actPlain = "⚪ 大盘偏弱少动手 · 建议空仓或极轻仓，等明天看清再买"; actDetail = "少动多看，严防逆势被套。";
+      orderLine = "📌 操作清单：挂 0 股（今天空仓观察为主）。";
+      backupLine = "🛡️ 纪律：等上证重回 5 日线再加大出手频次。";
+    } else {
+      tone = "wait"; actPlain = `🟡 先别急着买 · 等大单明显流入且站稳 ${vwap.toFixed(2)} 再出手`; actDetail = `当前大单净流 ${fmtW(bigNet)}，不盲追高，参考底线止损 ${stopPx}。`;
+      orderLine = `📌 当前动作：先挂 0 股；真要低吸只在 ${buyLow.toFixed(2)}~${buyMid.toFixed(2)} 元企稳且大单转正再买（最高不超 ${buyMax.toFixed(2)} 元）。`;
+      backupLine = `🛡️ 备用底线：买后硬止损设在 ${stopPx.toFixed(2)} 元。`;
+    }
   }
   el.className = `live-advisor-banner tone-${tone}`;
   el.style.display = "block";
-  el.innerHTML = `<div style="font-size:13px;font-weight:800;">💬 盘中建议：${escHtml(actPlain)}</div><div style="margin-top:2px;">${escHtml(actDetail)}</div><div style="margin-top:4px;font-weight:700;">💰 资金拆解：${escHtml(flowPlain)}</div>`;
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:13px;font-weight:800;">💬 盘中建议：${escHtml(actPlain)}</span><span style="font-size:11px;font-weight:700;opacity:0.86;">${escHtml(freshTxt)}</span></div><div style="margin-top:4px;font-weight:800;font-size:12.5px;">${escHtml(orderLine)}</div><div style="margin-top:2px;">${escHtml(backupLine)}</div><div style="margin-top:2px;opacity:0.9;">${escHtml(actDetail)}</div><div style="margin-top:4px;font-weight:700;">💰 资金拆解：${escHtml(flowPlain)}</div>`;
 }
 
 function renderBodyguardBanner(code, q, kl, meta = null) {
@@ -2207,7 +2257,21 @@ async function manualRefresh() {
       const sym = toSym(state.selectedCode);
       const q = state.quotes[sym], kl = state.klines[sym];
       const hold = state.positions.find((p) => p.code === state.selectedCode);
-      if (kl) { drawChart(kl, q, hold); renderDiagnosis(state.selectedCode, q, kl, hold); }
+      const meta = state.stockMeta[state.selectedCode] || null;
+      if (kl) {
+        drawChart(kl, q, hold);
+        renderLiveAdvisorBanner(state.selectedCode, q, kl, meta, hold);
+        renderBodyguardBanner(state.selectedCode, q, kl, meta);
+        renderDiagnosis(state.selectedCode, q, kl, hold, meta);
+      }
+      fetchFriendStockMeta(state.selectedCode).then((m2) => {
+        if (m2 && state.selectedCode && state.klines[toSym(state.selectedCode)]) {
+          const c2 = state.selectedCode, s2 = toSym(c2), h2 = state.positions.find((p) => p.code === c2);
+          renderLiveAdvisorBanner(c2, state.quotes[s2], state.klines[s2], m2, h2);
+          renderBodyguardBanner(c2, state.quotes[s2], state.klines[s2], m2);
+          renderDiagnosis(c2, state.quotes[s2], state.klines[s2], h2, m2);
+        }
+      }).catch(() => {});
     }
     const sh = state.quotes["sh000001"];
     document.getElementById("heartbeatLine").textContent =
