@@ -457,7 +457,7 @@ function plainAlertText(s) {
 function formatRedAlarmHtml(rawText) {
   const s = escHtml(plainAlertText(rawText));
   // 仅高亮最关键5项：1)账户类型 2)6位代码 3)挂单买/卖价 4)超过不买上限 5)买/卖多少股与多少钱
-  const pat = /((?:超(?:过)?|不追上限|未飙超)[】:\s]*)(\d+(?:\.\d+)?)(?!\s*%)|((?:只|直接|参考买价|低吸|追买|卖出)?挂单?\s*[:：]?\s*)(\d+(?:\.\d+)?(?:\s*[~～-]\s*\d+(?:\.\d+)?)?)|(需创业板户|主板\/全市场户|全市场户|创业板户|创业板|主板户|主板)|((?<!\d)(?:60|00|30)\d{4}(?!\d))|((?:全卖\s*|先卖(?:\d成|一半|半仓)\s*|卖出\s*)?(?<!\d)\d+(?:\s*[~～-]\s*\d+)?\s*股)|((?:约\s*)?(?<!\d)\d+(?:\.\d+)?\s*[kKwW万](?:元?\s*[~～-]\s*\d+(?:\.\d+)?\s*[kKwW万])?\s*元|约\s*\d{3,}(?:\.\d+)?(?:\s*[~～-]\s*\d+(?:\.\d+)?)?\s*元)/g;
+  const pat = /((?:超(?:过)?|不追上限|未飙超)[】:\s]*)(\d+(?:\.\d+)?)(?!\s*%)|((?:只|直接|参考买价|低吸|追买|卖出)?挂单?\s*[:：]?\s*)(\d+(?:\.\d+)?(?:\s*[~～-]\s*\d+(?:\.\d+)?)?)|(需创业板户|主板\/全市场户|全市场户|创业板户|创业板|主板户|主板|中长线分批观察)|((?<!\d)(?:60|00|30)\d{4}(?!\d))|((?:全卖\s*|先卖(?:\d成|一半|半仓)\s*|卖出\s*)?(?<!\d)\d+(?:\s*[~～-]\s*\d+)?\s*股)|((?:约\s*)?(?<!\d)\d+(?:\.\d+)?\s*[kKwW万](?:元?\s*[~～-]\s*\d+(?:\.\d+)?\s*[kKwW万])?\s*元|约\s*\d{3,}(?:\.\d+)?(?:\s*[~～-]\s*\d+(?:\.\d+)?)?\s*元)/g;
   return s.replace(pat, (full, capPre, capNum, hangPre, hangNum, acctG, codeG, shG, amtG) => {
     if (capNum) return capPre + `<span class="hl-red-cap">${capNum}</span>`;
     if (hangNum) return hangPre + `<span class="hl-red-key">${hangNum}</span>`;
@@ -1121,7 +1121,8 @@ function evaluatePublicBuyAlerts() {
     const acctNote = isCyb ? "·需创业板户" : "·主板";
     const potLbl = w.isLongPot ? "🍲中长线底仓·" : "🚀10秒同频哨·";
 
-    if (brk > 0 && q.price >= brk && q.chgPct <= 5.8 && q.price >= q.vwap * 0.998) {
+    const brkCrossOk = (Number(q.prev || 0) <= brk * 1.003) || (Number(q.low || q.price) < brk);
+    if (brk > 0 && q.price >= brk && q.price > (q.open || 0) && q.chgPct >= 0.8 && q.chgPct <= 5.8 && q.price >= q.vwap * 0.998 && brkCrossOk) {
       const pl = computeFriendOrderPlan(w, q, kl, "breakout");
       const html = `${potLbl}突破买点：${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%) 放量突破 ${brk.toFixed(2)}！\n👉 立刻下单：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
       const voice = `买点提醒！${q.name}，代码${code}，现价${q.price.toFixed(2)}元放量突破${brk.toFixed(2)}，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
