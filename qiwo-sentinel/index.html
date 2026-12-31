@@ -334,7 +334,8 @@ let state = {
   audioReady: false,
   pendingAlert: null,
   cooldown: loadTodayCooldown(),
-  countdown: 10,
+  countdown: 3,
+  lastFeedTs: 0,
 };
 
 function todayStr() {
@@ -467,10 +468,15 @@ function toggleAlarm() {
   }, { passive: true });
 });
 
-async function fetchFeed() {
+async function fetchFeed(force = false) {
+  const now = Date.now();
+  if (!force && state.lastFeedTs && (now - state.lastFeedTs < 15000)) return;
   try {
-    const res = await fetch(`./picks.json?t=${Date.now()}`);
-    if (res.ok) state.feed = await res.json();
+    const res = await fetch(`./picks.json?t=${now}`);
+    if (res.ok) {
+      state.feed = await res.json();
+      state.lastFeedTs = now;
+    }
   } catch (e) {}
 }
 
@@ -1367,9 +1373,9 @@ async function manualRefresh() {
     }
     const sh = state.quotes["sh000001"];
     document.getElementById("heartbeatLine").textContent =
-      `💓 最新同步：${sh ? sh.date + " " + sh.time : new Date().toLocaleTimeString()} ｜ 每 10 秒自动刷新（持仓仅保存在你自己的浏览器，完全私密）`;
+      `💓 最新同步：${sh ? sh.date + " " + sh.time : new Date().toLocaleTimeString()} ｜ 每 3 秒极速盯盘（持仓仅保存在你自己的浏览器，完全私密）`;
     document.getElementById("liveBadge").className = "pill";
-    document.getElementById("liveBadge").textContent = "● 实时盯盘中";
+    document.getElementById("liveBadge").textContent = "● 3秒同频盯盘中";
   } catch (e) {
     document.getElementById("liveBadge").className = "pill warn";
     document.getElementById("liveBadge").textContent = "● 网络重连中";
@@ -1377,6 +1383,7 @@ async function manualRefresh() {
 }
 
 (async function init() {
+  await fetchFeed(true);
   await manualRefresh();
   if (state.positions.length) selectStock(state.positions[0].code);
   else if (state.feed.shared_holdings?.length) selectStock(state.feed.shared_holdings[0].code);
@@ -1386,7 +1393,7 @@ async function manualRefresh() {
   setInterval(() => {
     state.countdown--;
     if (state.countdown <= 0) {
-      state.countdown = 10;
+      state.countdown = 3;
       manualRefresh();
     }
   }, 1000);
