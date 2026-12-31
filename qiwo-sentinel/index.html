@@ -1524,7 +1524,7 @@ function renderList() {
       `<div style="font-size:11px;font-weight:700;padding:4px 8px;margin:8px 0 4px;border-radius:6px;background:${g.bg};color:${g.color};">${g.title}（${g.items.length}）</div>` +
       g.items.map(renderCard).join("")
     ).join("");
-    box.innerHTML = banner + (body || `<div class="empty">当前暂无合格正选或备选，请耐心空仓等待 14:35 尾盘更新</div>`);
+    box.innerHTML = banner + (body || `<div class="empty">当前暂无合格正选或备选，请耐心空仓（大盘开闸且盘中达标会自动更新）</div>`);
     return;
   }
     if (state.tab === "ref") {
@@ -1920,7 +1920,7 @@ function renderDiagnosis(code, q, kl, hold, meta = null) {
       list.push(`持仓防守：成本 ${hold.buyPrice}，当前浮盈 ${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(2)}%；铁律硬止损 <b>${hold.stopPrice}</b>，上方最近强压参考 <b>${calcUpperCap(hold.buyPrice, kl).toFixed(2)}</b>（MA30=${(kl.ma30||0).toFixed(2)} / MA60=${(kl.ma60||0).toFixed(2)}）。`);
     } else {
       const stopRef = +(q.price * (isCyb ? 0.935 : 0.95)).toFixed(2);
-      list.push(`若计划关注：切忌偏离均价超过 +3% 追高，建议等回踩 5 日线（${kl.ma5}）或 14:35 尾盘确认不回落再考虑；参考硬止损位 <b>${stopRef}</b>。`);
+      list.push(`若计划关注：切忌偏离均价超过 +3% 追高，建议等回踩 5 日线（${kl.ma5}）或盘中放量稳均线不回落再考虑；参考硬止损位 <b>${stopRef}</b>。`);
     }
   }
   document.getElementById("diagList").innerHTML = list.map((x) => `<li>${x}</li>`).join("");
