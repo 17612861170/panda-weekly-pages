@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>起窝研判 · 10秒实盘哨兵在线版</title>
+<title>起窝研判 · 3秒实盘哨兵在线版</title>
 <style>
   :root {
     --bg: #f4f7f6;
@@ -187,6 +187,17 @@
   .rhythm-bar.gray { border-left-color: #6b7280; background: #f9fafb; }
   .rhythm-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rhythm-lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; color: #374151; font-size: 11.5px; line-height: 1.45; }
+  .bodyguard-banner {
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin: 8px 0 10px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .bodyguard-banner.red { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .bodyguard-banner.warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+  .bodyguard-banner.green { background: #ecfdf5; border-color: #86efac; color: #065f46; }
   @media (max-width: 900px) { .rhythm-lines { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -195,10 +206,11 @@
   <div class="topbar">
     <div class="title-box">
       <div class="logo">窝</div>
-      <h1>起窝研判 · 10秒实盘哨兵在线版</h1>
+      <h1>起窝研判 · 3秒实盘哨兵在线版</h1>
       <span class="pill" id="liveBadge">● 实时盯盘中</span>
     </div>
     <div class="actions">
+      <button id="btnForceReload" style="display:none;background:#fef3c7;color:#92400e;border-color:#f59e0b;font-weight:700;" onclick="forceHardReload()">🆕 有新版·点此强刷</button>
       <button id="btnPinnedAlarmJump" style="display:none;background:#fef2f2;color:#b91c1c;border-color:#fca5a5;font-weight:700;" onclick="jumpToPinnedAlarm()">🔊 播报文字(<span id="alarmJumpCnt">0</span>)</button>
       <button id="btnStopVoiceTop" style="display:none;background:#dc2626;color:#fff;border-color:#dc2626;font-weight:700;" onclick="stopAlarmVoice()">⏹️ 停止声音</button>
       <button id="btnAlarm" class="alarm-on" onclick="toggleAlarm()">🔔 语音提醒：点击开启</button>
@@ -301,20 +313,21 @@
           <div class="card-sub" id="chartChg">-</div>
         </div>
       </div>
+      <div id="bodyguardBanner" class="bodyguard-banner" style="display:none;"></div>
       <canvas id="kCanvas" width="760" height="290"></canvas>
       <div class="diag-box" id="diagBox">
         <h3>📋 纪律诊断与操作参考</h3>
         <ul class="diag-list" id="diagList">
-          <li>点右上角 <b>「+ 录入买入」</b> 后，<b>不管停在哪个页面</b>，每 10 秒都自动盯：<b>-5%/-6.5% 硬止损</b>、<b>抵 30/60 日最近强压全清</b>、<b>+8.5% 未封板全清</b>、<b>弱市冲高 +3.5% 回撤 1.5% 锁利</b>、<b>早盘破开盘价预警</b>（封死涨停豁免）。</li>
+          <li>点右上角 <b>「+ 录入买入」</b> 后，<b>不管停在哪个页面</b>，每 3 秒都自动盯：<b>-5%/-6.5% 硬止损</b>、<b>+4.5%/+6.5% 两级防洗飞保本盾</b>、<b>大盘盘中跳水/跌破5日线主动喊减</b>（封死涨停豁免）。</li>
           <li>点 <b>「🔔 语音提醒」</b> 按钮一次，即可开启浏览器中文语音播报（保持网页打开即可生效）。</li>
-          <li><b>2026-12-31 规则全同步</b>：强市仅做 <b>深坑双阳炮·绩优</b>／<b>黄金窝v9.4共振</b>（均要求正现金流＋无35天解禁/减持/黑雷＋尾盘防透支看MA20空间）；<b>弱市（上证＜5日线）空仓锁死，所有白马观察哨均已硬锁上证≥5日线</b>；红字仅标账户/代码/挂单/上限/股数金额 5 项，点掉弹窗文字永远留在上方。</li>
+          <li><b>2027-01-01 三端同频版</b>：强市主攻 <b>③A3 主线集体共振Day-1</b>／<b>深坑双阳炮</b>／<b>K3深坑拧绳</b>（7道硬排雷：0立案/未来35天0解禁/正现金流/无高负债）；每只票 <b>1 秒买前排雷保镖</b> 置顶红黄绿灯核验，点掉弹窗文字永远留在上方。</li>
         </ul>
       </div>
     </div>
   </div>
 
   <div class="footer-note">
-    数据仅保存在本机浏览器 localStorage（一人一份、零隐私上传）｜本工具仅为量化纪律辅助，不构成投资建议，盈亏自负。请严守 -5% 硬止损纪律、绝不扛单！｜规则同步：2026-12-31 双端同频版
+    数据仅保存在本机浏览器 localStorage（一人一份、零隐私上传）｜本工具仅为量化纪律辅助，不构成投资建议，盈亏自负。请严守 -5%/-6.5% 硬止损纪律、绝不扛单！｜规则同步：2027-01-01 三端同频版
   </div>
 </div>
 
@@ -398,6 +411,7 @@ let state = {
   feed: {"updated_at":"","synced_at":"","market_safe":false,"market_note":"正在同步最新公共选股池...","latest_alerts":[],"picks":[],"dragon_wave2":[],"deep_knot_picks":[],"watch_wall":[],"haixia_wall":[],"b_watch":[],"shared_holdings":[],"shared_vip":[],"recent_actions":[]},
   quotes: {},
   klines: {},
+  stockMeta: {},
   selectedCode: "",
   alarmOn: false,
   userMuted: false,
@@ -413,6 +427,17 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
+const FRIEND_UI_VER = "20270101_BG_V2";
+function forceHardReload() {
+  const targetVer = state.feed?.ui_version || String(Date.now());
+  try {
+    const u = new URL(window.location.href);
+    u.searchParams.set("v", targetVer);
+    window.location.replace(u.toString());
+  } catch (_) {
+    window.location.reload();
+  }
+}
 
 function todayStr() {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
@@ -702,10 +727,24 @@ async function fetchFeed(force = false) {
   const now = Date.now();
   if (!force && state.lastFeedTs && (now - state.lastFeedTs < 5000)) return;
   try {
-    const res = await fetch(`./picks.json?t=${now}`);
+    const res = await fetch(`./picks.json?t=${now}`, { cache: "no-store" });
     if (res.ok) {
       state.feed = await res.json();
       state.lastFeedTs = now;
+      const remoteVer = String(state.feed?.ui_version || "");
+      const reloadBtn = document.getElementById("btnForceReload");
+      if (remoteVer && remoteVer !== FRIEND_UI_VER) {
+        if (reloadBtn) reloadBtn.style.display = "inline-flex";
+        const sKey = `qiwo_ui_reloaded_${remoteVer}`;
+        try {
+          if (!sessionStorage.getItem(sKey)) {
+            sessionStorage.setItem(sKey, "1");
+            forceHardReload();
+          }
+        } catch (_) {}
+      } else if (reloadBtn) {
+        reloadBtn.style.display = "none";
+      }
     }
   } catch (e) {}
 }
@@ -1437,7 +1476,7 @@ function renderList() {
   const box = document.getElementById("stockList");
   if (state.tab === "picks") {
     const groups = [
-      { title: "💎 S/A 正选", items: state.feed.picks || [], bg: "#e6f6f0", color: "#0f8a5f" },
+      { title: "💎 S/A · 🔥主线共振Day1 正选", items: state.feed.picks || [], bg: "#e6f6f0", color: "#0f8a5f" },
       { title: "🐉 真龙二波", items: state.feed.dragon_wave2 || [], bg: "#fff1f2", color: "#be123c" },
       { title: "⚓ 深坑拧绳 K3（三号引擎·4/4年全赚）", items: state.feed.deep_knot_picks || [], bg: "#eef6ff", color: "#1d4ed8" },
       { title: "🔒 独立观察哨（锁上证≥5日线）", items: state.feed.watch_wall || [], bg: "#f1f5f9", color: "#334155" },
@@ -1665,11 +1704,163 @@ function drawChart(kl, q, hold) {
   });
 }
 
+async function fetchFriendStockMeta(code) {
+  const c = String(code || "").trim();
+  if (!/^\d{6}$/.test(c)) return null;
+  const cached = state.stockMeta[c];
+  if (cached && (Date.now() - cached.ts < 300000) && cached.f10Ok && cached.ulOk && cached.regOk) {
+    return cached;
+  }
+  const secucode = `${c}.${c.startsWith("6") ? "SH" : "SZ"}`;
+  const fetchJsonT = async (url, ms = 4200) => {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+    try {
+      const r = await fetch(url, ctrl ? { signal: ctrl.signal } : {});
+      if (!r.ok) return null;
+      return await r.json();
+    } catch (_) {
+      return null;
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
+  };
+  const nowMs = Date.now() + 8 * 3600 * 1000;
+  const loDt = new Date(nowMs - 7 * 86400 * 1000).toISOString().slice(0, 10);
+  const hiDt = new Date(nowMs + 35 * 86400 * 1000).toISOString().slice(0, 10);
+  const cut30 = new Date(nowMs - 30 * 86400 * 1000).toISOString().slice(0, 10);
+
+  const f10Url = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_F10_FINANCE_MAINFINADATA&columns=REPORT_DATE_NAME,KCFJCXSYJLRTZ,DJD_DEDUCTDPNP_YOY,ZCFZL,MGJYXJJE,PARENTNETPROFIT&filter=(SECUCODE%3D%22${secucode}%22)&pageSize=1&sortColumns=REPORT_DATE&sortTypes=-1`;
+  const ulUrl = `https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_LIFT_STAGE&columns=SECURITY_CODE,FREE_DATE,FREE_RATIO&filter=(SECURITY_CODE%3D%22${c}%22)(FREE_DATE%3E%3D%22${loDt}%22)(FREE_DATE%3C%3D%22${hiDt}%22)&pageSize=3&sortColumns=FREE_DATE&sortTypes=1`;
+  const annUrl = `https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=30&page_index=1&ann_type=A&stock_list=${c}`;
+
+  const [f10Res, ulRes, annRes] = await Promise.all([fetchJsonT(f10Url), fetchJsonT(ulUrl), fetchJsonT(annUrl)]);
+  const out = { ts: Date.now(), f10Ok: false, ulOk: false, regOk: false, f10: null, unlockHits: [], regBlack: [], regRecent: [] };
+
+  if (f10Res && f10Res.result && Array.isArray(f10Res.result.data) && f10Res.result.data.length) {
+    out.f10Ok = true;
+    const row = f10Res.result.data[0];
+    out.f10 = {
+      rpt: String(row.REPORT_DATE_NAME || ""),
+      deductYoy: row.KCFJCXSYJLRTZ != null ? Number(row.KCFJCXSYJLRTZ) : null,
+      qDeductYoy: row.DJD_DEDUCTDPNP_YOY != null ? Number(row.DJD_DEDUCTDPNP_YOY) : null,
+      debtRatio: row.ZCFZL != null ? Number(row.ZCFZL) : null,
+      mgOcf: row.MGJYXJJE != null ? Number(row.MGJYXJJE) : null,
+      netProfit: row.PARENTNETPROFIT != null ? Number(row.PARENTNETPROFIT) : null,
+    };
+  }
+  if (ulRes && (ulRes.code === 0 || ulRes.code === 9201 || ulRes.result)) {
+    out.ulOk = true;
+    const urows = (ulRes.result && ulRes.result.data) || [];
+    out.unlockHits = urows.map((u) => `${String(u.FREE_DATE || "").slice(0, 10)}${u.FREE_RATIO != null ? "(占" + Number(u.FREE_RATIO).toFixed(1) + "%)" : ""}`);
+  }
+  if (annRes && annRes.data && Array.isArray(annRes.data.list)) {
+    out.regOk = true;
+    for (const it of annRes.data.list) {
+      const title = String(it?.title || "");
+      const dt = String(it?.notice_date || "").slice(0, 10);
+      if (/立案调查|行政处罚|留置|退市风险警示|公开谴责/.test(title)) {
+        out.regBlack.push(`${dt} ${title.slice(0, 18)}`);
+      } else if (dt >= cut30 && /监管警示|减持计划|减持股份|业绩预亏|首亏|续亏|火灾|爆炸|重大事故|安全事故|变更会计师事务所/.test(title) && !/续聘|停产检修/.test(title)) {
+        out.regRecent.push(`${dt} ${title.slice(0, 18)}`);
+      }
+    }
+  }
+  state.stockMeta[c] = out;
+  return out;
+}
+
+function buildBodyguardVerdict(code, q, kl, meta = null) {
+  const sh = state.quotes["sh000001"], shKl = state.klines["sh000001"];
+  const isCyb = String(code || "").startsWith("300") || String(code || "").startsWith("301");
+  const is688 = String(code || "").startsWith("688");
+  const nameTxt = String(q?.name || kl?.name || "");
+  const isSt = nameTxt.toUpperCase().includes("ST") || nameTxt.includes("退");
+  const px = Number(q?.price || 0);
+  const amtYi = Number(q?.amt || 0) / 1e8;
+  const acctLbl = isCyb ? "创业板·硬止损-6.5%" : "主板·硬止损-5.0%";
+
+  const allPoolItems = [
+    ...(state.feed.picks || []),
+    ...(state.feed.dragon_wave2 || []),
+    ...(state.feed.deep_knot_picks || []),
+    ...(state.feed.watch_wall || []),
+    ...(state.feed.prelimit_wall || []),
+    ...(state.feed.haixia_wall || []),
+    ...(state.feed.b_watch || []),
+  ];
+  const poolHit = allPoolItems.find((x) => String(x?.code || "") === String(code || ""));
+  const blockers = [], cautions = [];
+  if (is688 || isSt) blockers.push("🚫 永久黑名单(688科创板/ST)");
+  if (px > 0 && px < 3.0) blockers.push(`🚫 低价<3元(${px.toFixed(2)})`);
+  if (poolHit && poolHit.gateVerified === false) blockers.push(`🚫 同屏7道排雷未过(${poolHit.gateReason || "硬伤拦截"})`);
+  if (kl?.bars?.length >= 3) {
+    const bars = kl.bars;
+    const pIdx = (bars[bars.length - 1].date === (q?.date || todayStr())) ? bars.length - 2 : bars.length - 1;
+    if (pIdx >= 1 && bars[pIdx - 1].close > 0) {
+      const prevPct = (bars[pIdx].close - bars[pIdx - 1].close) / bars[pIdx - 1].close * 100;
+      if (prevPct >= (isCyb ? 19.0 : 9.3)) blockers.push(`🚫 昨涨停(+${prevPct.toFixed(1)}%)禁盲追`);
+    }
+  }
+
+  let liveFinNote = "";
+  if (meta) {
+    if (meta.regOk && meta.regBlack.length) blockers.push(`🚫 公告立案/处罚(${meta.regBlack[0]})`);
+    if (meta.regOk && meta.regRecent.length) blockers.push(`🚫 近30天雷公告(${meta.regRecent[0]})`);
+    if (meta.ulOk && meta.unlockHits.length) blockers.push(`🚫 未来35天解禁(${meta.unlockHits[0]})`);
+    if (meta.f10Ok && meta.f10) {
+      const f = meta.f10;
+      if (f.debtRatio != null && f.debtRatio >= 78.0) blockers.push(`🚨 高负债红旗(${f.debtRatio.toFixed(0)}%)`);
+      else if (f.debtRatio != null && f.debtRatio >= 70.0) cautions.push(`负债率偏高(${f.debtRatio.toFixed(1)}%)`);
+      if (f.mgOcf != null && f.mgOcf <= 0) cautions.push(`每股现金流为负(${f.mgOcf.toFixed(2)})`);
+      if (f.qDeductYoy != null && f.qDeductYoy < -30) cautions.push(`单季扣非转弱(${f.qDeductYoy.toFixed(0)}%)`);
+      if (f.netProfit != null && f.netProfit < 0) cautions.push("净利润亏损(防业绩杀)");
+      liveFinNote = `${f.rpt || "三季报"} · 扣非${f.deductYoy != null ? (f.deductYoy >= 0 ? "+" : "") + f.deductYoy.toFixed(0) + "%" : "-"} · 净现${f.mgOcf != null ? f.mgOcf.toFixed(2) : "-"} · 债${f.debtRatio != null ? f.debtRatio.toFixed(1) + "%" : "-"}`;
+    }
+    if (!meta.ulOk && !(poolHit && poolHit.gateVerified === true)) cautions.push("35天解禁接口暂超时(请重刷新再核)");
+    if (!meta.f10Ok) cautions.push("F10财报暂未连上(请重刷新再核)");
+  } else if (!(poolHit && poolHit.gateVerified === true)) {
+    cautions.push("正在实时拉取 F10/35天解禁/公告排雷...");
+  }
+
+  if (amtYi > 0 && amtYi < 0.70) cautions.push(`成交偏冷(${amtYi.toFixed(2)}亿<7000万)`);
+  if (sh && shKl?.ma5 && sh.price < shKl.ma5) cautions.push("大盘在MA5下方(建议空仓/轻仓)");
+  if (q && kl?.ma5 && q.price < kl.ma5) cautions.push(`跌破MA5(${kl.ma5.toFixed(2)})`);
+  if (q && kl?.ma20 > 0 && ((q.price - kl.ma20) / kl.ma20 * 100) > 12.0) cautions.push("偏离MA20超+12%(防接飞刀)");
+
+  let level = "green", badge = "🟢 绿灯全过闸 · 零硬雷可按信号跟";
+  if (blockers.length) {
+    level = "red";
+    badge = "🔴 红牌带硬伤 · 禁重仓/勿盲入";
+  } else if (cautions.length) {
+    level = "warn";
+    badge = "🟡 黄灯带暗伤 · 只限轻仓/破止损必砍";
+  }
+  const stopRef = px > 0 ? +(px * (isCyb ? 0.935 : 0.95)).toFixed(2) : 0;
+  const supTxt = `参考防守：MA5 ${kl?.ma5 || "-"} / MA20 ${kl?.ma20 || "-"} · ${acctLbl} 约 ${stopRef || "-"}`;
+  return { level, badge, acctLbl, blockers, cautions, liveFinNote, supTxt, poolHit };
+}
+
+function renderBodyguardBanner(code, q, kl, meta = null) {
+  const bEl = document.getElementById("bodyguardBanner");
+  if (!bEl) return;
+  const bg = buildBodyguardVerdict(code, q, kl, meta);
+  bEl.className = `bodyguard-banner ${bg.level}`;
+  bEl.style.display = "block";
+  const allIssues = [...bg.blockers.map((x) => `<b>${escHtml(x)}</b>`), ...bg.cautions.map((x) => escHtml(x))];
+  const bodyHtml = allIssues.length
+    ? allIssues.join(" ｜ ")
+    : (bg.liveFinNote ? `✅ 0立案 · 35天0解禁 · ${escHtml(bg.liveFinNote)}` : "✅ 已过同屏 7 道公告/35天解禁/三季报排雷");
+  const extraFin = (allIssues.length && bg.liveFinNote) ? `<div style="margin-top:2px;opacity:0.9;">财务快照：${escHtml(bg.liveFinNote)}</div>` : "";
+  bEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><b style="font-size:13px;">🛡️ 买前排雷保镖：${escHtml(bg.badge)}</b><span style="font-size:11px;font-weight:700;">${escHtml(bg.acctLbl)}</span></div><div style="margin-top:3px;">${bodyHtml}</div>${extraFin}<div style="margin-top:3px;opacity:0.9;">${escHtml(bg.supTxt)}</div>`;
+}
+
 async function selectStock(code) {
   const c = String(code || "").trim();
   if (!/^\d{6}$/.test(c)) return;
   state.selectedCode = c;
   renderList();
+  const metaP = fetchFriendStockMeta(c);
   await Promise.all([fetchQuotes([c]), fetchKline(c)]);
   const sym = toSym(c);
   const q = state.quotes[sym];
@@ -1692,52 +1883,28 @@ async function selectStock(code) {
       `<span style="color:#7c3aed">MA60: ${kl.ma60}</span>` +
       `<span>20日高/低: ${kl.high20} / ${kl.low20}</span>`;
     drawChart(kl, q, hold);
-    renderDiagnosis(c, q, kl, hold);
+    renderBodyguardBanner(c, q, kl, state.stockMeta[c] || null);
+    renderDiagnosis(c, q, kl, hold, state.stockMeta[c] || null);
   }
+  metaP.then((meta) => {
+    if (state.selectedCode === c && meta && state.klines[sym]) {
+      renderBodyguardBanner(c, state.quotes[sym], state.klines[sym], meta);
+      renderDiagnosis(c, state.quotes[sym], state.klines[sym], hold, meta);
+    }
+  }).catch(() => {});
 }
 
-function renderDiagnosis(code, q, kl, hold) {
+function renderDiagnosis(code, q, kl, hold, meta = null) {
   const list = [];
   const sh = state.quotes["sh000001"], shKl = state.klines["sh000001"];
   const isCyb = String(code || "").startsWith("300") || String(code || "").startsWith("301");
-  const is688 = String(code || "").startsWith("688");
-  const nameTxt = String(q?.name || kl?.name || "");
-  const isSt = nameTxt.toUpperCase().includes("ST") || nameTxt.includes("退");
-  const px = Number(q?.price || 0);
-  const allPoolItems = [
-    ...(state.feed.picks || []),
-    ...(state.feed.dragon_wave2 || []),
-    ...(state.feed.deep_knot_picks || []),
-    ...(state.feed.watch_wall || []),
-    ...(state.feed.prelimit_wall || []),
-    ...(state.feed.haixia_wall || []),
-    ...(state.feed.b_watch || []),
-  ];
-  const poolHit = allPoolItems.find((x) => String(x?.code || "") === String(code || ""));
-  const blockers = [], cautions = [];
-  if (is688 || isSt) blockers.push("🚫 永久黑名单(688科创板/ST)");
-  if (px > 0 && px < 3.0) blockers.push(`🚫 低价<3元(${px.toFixed(2)})`);
-  if (poolHit && poolHit.gateVerified === false) blockers.push(`🚫 7道排雷未过(${poolHit.gateReason || "硬伤拦截"})`);
-  if (kl?.bars?.length >= 3) {
-    const bars = kl.bars;
-    const pIdx = (bars[bars.length - 1].date === (q?.date || todayStr())) ? bars.length - 2 : bars.length - 1;
-    if (pIdx >= 1 && bars[pIdx - 1].close > 0) {
-      const prevPct = (bars[pIdx].close - bars[pIdx - 1].close) / bars[pIdx - 1].close * 100;
-      if (prevPct >= (isCyb ? 19.0 : 9.3)) blockers.push(`🚫 昨涨停(+${prevPct.toFixed(1)}%)禁盲追`);
-    }
-  }
-  if (sh && shKl?.ma5 && sh.price < shKl.ma5) cautions.push("大盘在MA5下方(建议空仓/轻仓)");
-  if (q && kl?.ma5 && q.price < kl.ma5) cautions.push(`跌破MA5(${kl.ma5.toFixed(2)})`);
-  if (q && kl?.ma20 > 0 && ((q.price - kl.ma20) / kl.ma20 * 100) > 12.0) cautions.push("偏离MA20超+12%(防接飞刀)");
-  const acctLbl = isCyb ? "创业板·-6.5%止损" : "主板·-5.0%止损";
-  if (blockers.length) {
-    list.push(`<span style="color:#b91c1c;font-weight:700;">🛡️ 买前排雷保镖初筛【🔴 红牌勿盲买】</span>：${blockers.join("；")}`);
-  } else if (poolHit && poolHit.gateVerified === true) {
-    const statusTxt = cautions.length ? `⚠️ 带谨慎项（${cautions.join("、")}），控轻仓` : "✅ 已过 7 道公告/35天解禁/三季报排雷";
-    list.push(`<span style="color:${cautions.length ? "#b45309" : "#047857"};font-weight:700;">🛡️ 买前排雷保镖初筛（${acctLbl}）</span>：${statusTxt}`);
+  const bg = buildBodyguardVerdict(code, q, kl, meta || state.stockMeta[code] || null);
+  if (bg.blockers.length) {
+    list.push(`<span style="color:#b91c1c;font-weight:700;">🛡️ 买前排雷保镖【🔴 红牌勿盲买】</span>：${bg.blockers.join("；")}`);
+  } else if (bg.cautions.length) {
+    list.push(`<span style="color:#b45309;font-weight:700;">🛡️ 买前排雷保镖【🟡 黄灯控轻仓】</span>：${bg.cautions.join("；")}${bg.liveFinNote ? " ｜ " + bg.liveFinNote : ""}`);
   } else {
-    const cStr = cautions.length ? ` ｜ 形态预警：${cautions.join("、")}` : "";
-    list.push(`<span style="color:#b45309;font-weight:700;">🛡️ 买前排雷保镖初筛（${acctLbl}）</span>：非本日同屏入池票（网页端无F10/35天解禁深查接口，下单前请务必核实最新公告无立案/无35天解禁/无巨亏）${cStr}`);
+    list.push(`<span style="color:#047857;font-weight:700;">🛡️ 买前排雷保镖【🟢 绿灯过闸】</span>：${bg.liveFinNote ? "0立案/35天0解禁 · " + bg.liveFinNote : "已过同屏7道排雷"}`);
   }
 
   if (sh && shKl?.ma5) {
@@ -1938,7 +2105,7 @@ async function manualRefresh() {
   await fetchFeed(true);
   await manualRefresh();
   if (state.positions.length) selectStock(state.positions[0].code);
-  else if (state.feed.shared_holdings?.length) selectStock(state.feed.shared_holdings[0].code);
+  else if (state.feed.picks?.length) selectStock(state.feed.picks[0].code);
   else if (state.feed.deep_knot_picks?.length) selectStock(state.feed.deep_knot_picks[0].code);
   else if (state.feed.watch_wall?.length) selectStock(state.feed.watch_wall[0].code);
   else selectStock("000001");
