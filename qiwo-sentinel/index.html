@@ -1185,18 +1185,20 @@ function evaluatePublicBuyAlerts() {
     const brk = Number(w.buyBreakout || 0);
     const dipLo = Number(w.buyDipLow || 0), dipHi = Number(w.buyDipHigh || 0);
     const acctNote = isCyb ? "·需创业板户" : "·主板";
-    const potLbl = w.isLongPot ? "🍲中长线底仓·" : "🚀10秒同频哨·";
+    const tTag = w.tierTag || (w.isLongPot ? "🍲中长线分批" : "🔥A级");
+    const sHint = w.sizeHint || (w.isLongPot ? "中长线分2~3批建" : "标准试盘仓(30%~35%)");
+    const potLbl = `【${tTag}·${sHint}】`;
 
     const brkCrossOk = (Number(q.prev || 0) <= brk * 1.003) || (Number(q.low || q.price) < brk);
     if (brk > 0 && q.price >= brk && q.price > (q.open || 0) && q.chgPct >= 0.8 && q.chgPct <= 5.8 && q.price >= q.vwap * 0.998 && brkCrossOk) {
       const pl = computeFriendOrderPlan(w, q, kl, "breakout");
-      const html = `${potLbl}突破买点：${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%) 放量突破 ${brk.toFixed(2)}！\n👉 立刻下单：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
-      const voice = `买点提醒！${q.name}，代码${code}，现价${q.price.toFixed(2)}元放量突破${brk.toFixed(2)}，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
+      const html = `🚀${potLbl}突破买点：${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%) 放量突破 ${brk.toFixed(2)}！\n👉 立刻下单：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
+      const voice = `${tTag}买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元放量突破${brk.toFixed(2)}，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
       if (speakAlert(`PUB_BUY_${code}`, html, false, 28800, q.date, voice)) return true;
     } else if (dipLo > 0 && dipHi > 0 && q.price >= dipLo && q.price <= dipHi && q.price >= q.vwap * 0.999) {
       const pl = computeFriendOrderPlan(w, q, kl, "dip");
-      const html = `💎10秒同频哨·回踩企稳：${q.name}(${code}${acctNote}) 回踩 ${q.price.toFixed(2)} (${q.chgPct >= 0 ? "+" : ""}${q.chgPct.toFixed(2)}%) 站稳均线 ${q.vwap.toFixed(2)}！\n👉 立刻下单：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
-      const voice = `低吸买点！${q.name}，代码${code}，回踩${q.price.toFixed(2)}元站稳分时均线，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
+      const html = `💎${potLbl}回踩企稳：${q.name}(${code}${acctNote}) 回踩 ${q.price.toFixed(2)} (${q.chgPct >= 0 ? "+" : ""}${q.chgPct.toFixed(2)}%) 站稳均线 ${q.vwap.toFixed(2)}！\n👉 立刻下单：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
+      const voice = `${tTag}低吸买点！${q.name}，代码${code}，回踩${q.price.toFixed(2)}元站稳分时均线，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
       if (speakAlert(`PUB_BUY_${code}`, html, false, 28800, q.date, voice)) return true;
     }
   }
@@ -1243,6 +1245,8 @@ function evaluatePublicBuyAlerts() {
     const openPct = ((q.open - q.prev) / q.prev) * 100;
     const acctNote = isCyb ? "·需创业板户" : "·主板";
 
+    const plTag = plw.tierTag || (plw.mode === "prelimit" ? "💎S级" : "🔥A级");
+    const plHint = plw.sizeHint || (plw.mode === "prelimit" ? "可下主打仓(40%~52%)" : "标准试盘仓(30%~35%)");
     if (plw.mode === "prelimit") {
       const shGate = shOk || (Boolean(plw.isP5) && Number(sh.chgPct || 0) >= -0.80);
       const inPrelimit = isCyb ? (q.chgPct >= 5.0 && q.chgPct <= 18.5) : (q.chgPct >= 3.2 && q.chgPct <= 9.35);
@@ -1253,8 +1257,8 @@ function evaluatePublicBuyAlerts() {
       const ma20Space = !(realMa20 > 0) || (plw.isP4 ? (q.price >= realMa20 * 0.995 && q.price <= realMa20 * 1.095) : (q.price <= realMa20 * 0.988));
       if (shGate && inPrelimit && holdVwap && rising && notHighGap && not4dOver && projVratio >= 1.50 && ma20Space) {
         const ord = computeFriendOrderPlan({ code, price: q.price, stopRef: plw.refStop || 0 }, q, kl, "breakout");
-        const html = `🚀【3秒正选抢跑·已过硬闸】${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%, 量比${projVratio.toFixed(1)}x) 放量启动！\n👉 立刻下单：${ord.sharesText} ｜ ${ord.orderTip}\n🛡️ 硬止损 ${ord.stopPrice.toFixed(2)}`;
-        const voice = `正选抢跑买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元，${ord.voiceShares}，${ord.orderTip}！`;
+        const html = `🚀【${plTag}·${plHint}·3秒抢跑】${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%, 量比${projVratio.toFixed(1)}x) 放量启动！\n👉 立刻下单：${ord.sharesText} ｜ ${ord.orderTip}\n🛡️ 硬止损 ${ord.stopPrice.toFixed(2)}`;
+        const voice = `${plTag}正选抢跑买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元，${ord.voiceShares}，${ord.orderTip}！`;
         if (speakAlert(`PUB_PRE_${code}`, html, false, 28800, q.date, voice)) return true;
       }
     } else if (plw.mode === "cannon" && shOk) {
@@ -1263,8 +1267,8 @@ function evaluatePublicBuyAlerts() {
       const ma20Ok = !(realMa20 > 0) || q.price >= realMa20 || (realMa20 / q.price - 1) >= 0.04;
       if (q.price >= ma5 && q.price > q.open && q.price >= q.vwap * 0.998 && q.chgPct >= 1.5 && q.chgPct <= maxDc && ma20Ok && projAmt >= 120000000) {
         const ord = computeFriendOrderPlan({ code, price: q.price, stopRef: plw.refStop || 0 }, q, kl, "dip");
-        const html = `🔥【3秒深坑双阳炮·已过硬闸】${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%) 站稳均线 ${q.vwap.toFixed(2)}！\n👉 立刻下单：${ord.sharesText} ｜ ${ord.orderTip}\n🛡️ 硬止损 ${ord.stopPrice.toFixed(2)}`;
-        const voice = `深坑双阳炮买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元，${ord.voiceShares}，${ord.orderTip}！`;
+        const html = `🔥【${plTag}·${plHint}·深坑双阳炮】${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%) 站稳均线 ${q.vwap.toFixed(2)}！\n👉 立刻下单：${ord.sharesText} ｜ ${ord.orderTip}\n🛡️ 硬止损 ${ord.stopPrice.toFixed(2)}`;
+        const voice = `${plTag}深坑双阳炮买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元，${ord.voiceShares}，${ord.orderTip}！`;
         if (speakAlert(`PUB_PRE_${code}`, html, false, 28800, q.date, voice)) return true;
       }
     }
