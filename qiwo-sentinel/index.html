@@ -1152,6 +1152,10 @@ function renderRhythmGuard() {
       lvl = "warn";
       badge = "🟡 分化走弱黄灯 · 控轻仓(≤3~5成)+降预期";
       statusTxt = `上证自高点回吐 ${shDropHi.toFixed(2)}% 或个股偏弱(红盘 ${upRatio.toFixed(0)}%)：别重仓追高，有肉先兑现、降低预期`;
+    } else if (shMa20 > 0 && shPx < shMa20) {
+      lvl = "warn";
+      badge = "🟡 MA5线上但MA20线下 · 半仓上限+降预期";
+      statusTxt = `上证虽稳 MA5(${shMa5.toFixed(0)}) 但仍压在 MA20(${shMa20.toFixed(0)}) 下方，中期未转强：新仓半仓上限、降低盈利预期`;
     } else {
       lvl = "green";
       badge = "🟢 节奏平稳绿灯";
@@ -1695,10 +1699,51 @@ async function selectStock(code) {
 function renderDiagnosis(code, q, kl, hold) {
   const list = [];
   const sh = state.quotes["sh000001"], shKl = state.klines["sh000001"];
+  const isCyb = String(code || "").startsWith("300") || String(code || "").startsWith("301");
+  const is688 = String(code || "").startsWith("688");
+  const nameTxt = String(q?.name || kl?.name || "");
+  const isSt = nameTxt.toUpperCase().includes("ST") || nameTxt.includes("退");
+  const px = Number(q?.price || 0);
+  const allPoolItems = [
+    ...(state.feed.picks || []),
+    ...(state.feed.dragon_wave2 || []),
+    ...(state.feed.deep_knot_picks || []),
+    ...(state.feed.watch_wall || []),
+    ...(state.feed.prelimit_wall || []),
+    ...(state.feed.haixia_wall || []),
+    ...(state.feed.b_watch || []),
+  ];
+  const poolHit = allPoolItems.find((x) => String(x?.code || "") === String(code || ""));
+  const blockers = [], cautions = [];
+  if (is688 || isSt) blockers.push("🚫 永久黑名单(688科创板/ST)");
+  if (px > 0 && px < 3.0) blockers.push(`🚫 低价<3元(${px.toFixed(2)})`);
+  if (poolHit && poolHit.gateVerified === false) blockers.push(`🚫 7道排雷未过(${poolHit.gateReason || "硬伤拦截"})`);
+  if (kl?.bars?.length >= 3) {
+    const bars = kl.bars;
+    const pIdx = (bars[bars.length - 1].date === (q?.date || todayStr())) ? bars.length - 2 : bars.length - 1;
+    if (pIdx >= 1 && bars[pIdx - 1].close > 0) {
+      const prevPct = (bars[pIdx].close - bars[pIdx - 1].close) / bars[pIdx - 1].close * 100;
+      if (prevPct >= (isCyb ? 19.0 : 9.3)) blockers.push(`🚫 昨涨停(+${prevPct.toFixed(1)}%)禁盲追`);
+    }
+  }
+  if (sh && shKl?.ma5 && sh.price < shKl.ma5) cautions.push("大盘在MA5下方(建议空仓/轻仓)");
+  if (q && kl?.ma5 && q.price < kl.ma5) cautions.push(`跌破MA5(${kl.ma5.toFixed(2)})`);
+  if (q && kl?.ma20 > 0 && ((q.price - kl.ma20) / kl.ma20 * 100) > 12.0) cautions.push("偏离MA20超+12%(防接飞刀)");
+  const acctLbl = isCyb ? "创业板·-6.5%止损" : "主板·-5.0%止损";
+  if (blockers.length) {
+    list.push(`<span style="color:#b91c1c;font-weight:700;">🛡️ 买前排雷保镖初筛【🔴 红牌勿盲买】</span>：${blockers.join("；")}`);
+  } else if (poolHit && poolHit.gateVerified === true) {
+    const statusTxt = cautions.length ? `⚠️ 带谨慎项（${cautions.join("、")}），控轻仓` : "✅ 已过 7 道公告/35天解禁/三季报排雷";
+    list.push(`<span style="color:${cautions.length ? "#b45309" : "#047857"};font-weight:700;">🛡️ 买前排雷保镖初筛（${acctLbl}）</span>：${statusTxt}`);
+  } else {
+    const cStr = cautions.length ? ` ｜ 形态预警：${cautions.join("、")}` : "";
+    list.push(`<span style="color:#b45309;font-weight:700;">🛡️ 买前排雷保镖初筛（${acctLbl}）</span>：非本日同屏入池票（网页端无F10/35天解禁深查接口，下单前请务必核实最新公告无立案/无35天解禁/无巨亏）${cStr}`);
+  }
+
   if (sh && shKl?.ma5) {
     list.push(sh.price >= shKl.ma5
       ? `大盘环境：上证在 5 日线（${shKl.ma5}）上方，可按纪律正常操作。`
-      : `⚠️ 大盘环境：上证在 5 日线（${shKl.ma5}）下方，弱势环境切忌盘中追高，以防守为主。`);
+      : `⚠️ 大盘环境：上证在 5 日线（${shKl.ma5}）下方，建议空仓或轻仓、降低预期，切忌追高。`);
   }
   if (q && kl) {
     const bull = kl.ma5 >= kl.ma10 && kl.ma10 >= kl.ma20;
@@ -1707,8 +1752,8 @@ function renderDiagnosis(code, q, kl, hold) {
       const pnlPct = ((q.price - hold.buyPrice) / hold.buyPrice) * 100;
       list.push(`持仓防守：成本 ${hold.buyPrice}，当前浮盈 ${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(2)}%；铁律硬止损 <b>${hold.stopPrice}</b>，上方最近强压参考 <b>${calcUpperCap(hold.buyPrice, kl).toFixed(2)}</b>（MA30=${(kl.ma30||0).toFixed(2)} / MA60=${(kl.ma60||0).toFixed(2)}）。`);
     } else {
-      const stopRef = +(q.price * 0.95).toFixed(2);
-      list.push(`若计划关注：切忌偏离均价超过 +3% 追高，建议等回踩 5 日线（${kl.ma5}）或 14:35 尾盘确认不回落再考虑；参考 -5% 硬止损位 <b>${stopRef}</b>。`);
+      const stopRef = +(q.price * (isCyb ? 0.935 : 0.95)).toFixed(2);
+      list.push(`若计划关注：切忌偏离均价超过 +3% 追高，建议等回踩 5 日线（${kl.ma5}）或 14:35 尾盘确认不回落再考虑；参考硬止损位 <b>${stopRef}</b>。`);
     }
   }
   document.getElementById("diagList").innerHTML = list.map((x) => `<li>${x}</li>`).join("");
@@ -1836,14 +1881,37 @@ async function manualRefresh() {
       const a = topHoldAlert.alert;
       speakAlert(a.key, a.text, a.critical, a.cd, topHoldAlert.date);
     } else {
-      let vipFired = false;
-      getMergedVip().forEach((v) => {
-        const sym = toSym(v.code);
-        const r = evaluateVipAlert(v, state.quotes[sym], state.klines[sym], true);
-        if (r && r.alert) vipFired = true;
-      });
-      if (!vipFired) {
-        evaluatePublicBuyAlerts();
+      const _shM = state.quotes["sh000001"], _cyM = state.quotes["sz399006"], _shKlM = state.klines["sh000001"];
+      let mktGuardFired = false;
+      if (_shM && isLiveTradingClock(_shM.date) && _shM.price > 0) {
+        const _shHi = Number(_shM.high || _shM.price || 0);
+        const _cyHi = _cyM ? Number(_cyM.high || _cyM.price || 0) : 0;
+        const _shDropHi = (_shHi > 0) ? ((_shM.price - _shHi) / _shHi) * 100 : 0;
+        const _cyDropHi = (_cyM && _cyHi > 0) ? ((_cyM.price - _cyHi) / _cyHi) * 100 : 0;
+        const _shPct = Number(_shM.chgPct || 0), _cyPct = Number(_cyM?.chgPct || 0);
+        const _hmM = nowCnHhmm();
+        const _diveP = (_hmM >= "10:15") && ((_shDropHi <= -0.90 && _shPct <= -0.30) || (_shDropHi <= -0.70 && _shPct < 0 && _cyDropHi <= -1.50));
+        const _crash = (_shPct <= -1.8) || (_cyPct <= -2.5);
+        if (_diveP || _crash) {
+          const _mTxt = `🚨【大盘不对劲跳水警报】上证 ${_shM.price.toFixed(2)}(${_shPct >= 0 ? "+" : ""}${_shPct.toFixed(2)}%·自高点回撤 ${_shDropHi.toFixed(2)}%)！\n👉 立刻纪律：已自动锁停全部买点；建议空仓或极轻仓、降低预期，在途走弱股该跑先减！`;
+          const _mVoice = "大盘跳水警报！上证自高点明显回落，已锁停买点，弱势持仓该减先减，空仓降低预期！";
+          mktGuardFired = speakAlert("MKT_DIVE_SH", _mTxt, true, 28800, _shM.date, _mVoice);
+        } else if (_hmM >= "10:00" && _shKlM?.ma5 > 0 && _shM.price < _shKlM.ma5 * 0.996 && _shPct <= -0.35) {
+          const _mTxt = `⚪【大盘在5日线下方走弱】上证 ${_shM.price.toFixed(2)}(${_shPct.toFixed(2)}%) 压在 MA5(${_shKlM.ma5.toFixed(2)}) 下方！\n👉 立刻纪律：建议空仓或轻仓(≤2成)、降低盈利预期，破止损果断走绝不扛单！`;
+          const _mVoice = "大盘风控提醒！上证跌在5日线下方走弱，建议空仓或极轻仓、降低预期，破止损果断走！";
+          mktGuardFired = speakAlert("MKT_MA5_SH", _mTxt, false, 28800, _shM.date, _mVoice);
+        }
+      }
+      if (!mktGuardFired) {
+        let vipFired = false;
+        getMergedVip().forEach((v) => {
+          const sym = toSym(v.code);
+          const r = evaluateVipAlert(v, state.quotes[sym], state.klines[sym], true);
+          if (r && r.alert) vipFired = true;
+        });
+        if (!vipFired) {
+          evaluatePublicBuyAlerts();
+        }
       }
     }
     renderTop();
