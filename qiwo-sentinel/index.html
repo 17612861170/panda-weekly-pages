@@ -476,7 +476,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270101_BG_V7";
+const FRIEND_UI_VER = "20270101_BG_V8";
 function isNewerUiVer(remoteVer, localVer) {
   const parseV = (s) => {
     const m = String(s || "").trim().match(/^(\d{8})(?:_([A-Z]+)_V(\d+))?/i);
@@ -967,12 +967,14 @@ function evaluateHoldAlert(p, q, kl, fireAlert = true) {
   const peakAny = Math.max(priorPostHigh, highP);
   const priorOut = isT1 && (
     priorPostHigh >= cost * 1.045 ||
-    (priorPostHigh >= cost * 1.035 && Number(kl?.ma20 || 0) > cost * 1.008 && priorPostHigh >= Number(kl?.ma20 || 0) * 0.993)
+    (priorPostHigh >= cost * 1.035 && Number(kl?.ma20 || 0) >= cost * 1.020 && priorPostHigh >= Number(kl?.ma20 || 0) * 0.993)
   );
   const stepHigh = isT1 && (priorPostHigh >= cost * 1.065 || highP >= cost * 1.065);
+  const ma20ShieldHit = isT1 && !isLimitUp && Number(kl?.ma20 || 0) >= cost * 1.020 && highP >= Number(kl.ma20) * 0.993;
   const stepOut = isT1 && (
     priorOut ||
     stepHigh ||
+    ma20ShieldHit ||
     highP >= cost * 1.045 ||
     (Number(kl?.ma20 || 0) > cost * 1.025 && peakAny >= Number(kl.ma20) * 0.995)
   );
@@ -1052,20 +1054,23 @@ function evaluateHoldAlert(p, q, kl, fireAlert = true) {
           text: `💰【冲+8.5%大肉全清】${q.name}(${code}·${acctLbl}) 最高 ${highP.toFixed(2)}（超成本+8.5%未封板，现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%）！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellFast.toFixed(2)}~${tpHi} 元直接全清落袋！`,
         },
       };
-    } else if (!priorOut && ma20 > cost * 1.008 && highP >= ma20 * 0.993) {
+    } else if (!priorOut && ma20 >= cost * 1.020 && highP >= ma20 * 0.993) {
       const tpHi = Math.max(q.price, ma20).toFixed(2);
       const isSmall = heldSh > 0 && heldSh < 200;
+      const smallClear = isSmall && ma20 >= cost * 1.035;
       res = {
-        label: "💰抵20日黄线",
-        cls: "lock",
-        level: 3,
+        label: smallClear ? "💰抵20日黄线" : (isSmall ? "🛡️已推保本盾" : "💰抵黄线卖一半"),
+        cls: smallClear || !isSmall ? "lock" : "ok",
+        level: smallClear ? 3 : (isSmall ? 2 : 3),
         alert: {
           key: `MA20TP_${code}`,
           critical: true,
           cd: 28800,
-          text: isSmall
-            ? `💰【抵MA20黄线全清】${q.name}(${code}·${acctLbl}) 冲抵 20 日黄线 ${ma20.toFixed(2)}（现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%）！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellFast.toFixed(2)}~${tpHi} 元直接全清收钱！`
-            : `💰【抵MA20黄线卖7成】${q.name}(${code}·${acctLbl}) 冲抵 20 日黄线 ${ma20.toFixed(2)}（现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%）！\n👉 立刻卖出：${sell70Txt}，挂 ${sellFast.toFixed(2)}~${tpHi} 元先落袋大头，余仓推保本线 ${(cost * 1.005).toFixed(2)}！`,
+          text: smallClear
+            ? `💰【抵MA20黄线全清】${q.name}(${code}·${acctLbl}) 冲抵 20 日黄线 ${ma20.toFixed(2)}（超+3.5%，现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%）！\n👉 立刻卖出：${sellAllTxt}，挂 ${sellFast.toFixed(2)}~${tpHi} 元直接全清收钱！`
+            : (isSmall
+              ? `🛡️【触MA20黄线推保本 · 100股暂不清】${q.name}(${code}·${acctLbl}) 触及 20 日黄线 ${ma20.toFixed(2)}（现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%），按+2%~+3%不吓唬全清纪律继续拿，已将保本盾上移至 ${(cost * 1.005).toFixed(2)}！`
+              : `💰【抵MA20黄线卖一半】${q.name}(${code}·${acctLbl}) 冲抵 20 日黄线 ${ma20.toFixed(2)}（现价 ${q.price.toFixed(2)}，浮盈 ${pnlPct.toFixed(1)}%）！\n👉 立刻卖出：${sell50Txt}，挂 ${sellFast.toFixed(2)}~${tpHi} 元最多落袋一半，余仓已推保本盾 ${(cost * 1.005).toFixed(2)}！`),
         },
       };
     } else if (weakMkt && highP >= cost * 1.035 && q.price <= highP * 0.985 && pnlPct >= 0.8) {
@@ -1420,9 +1425,9 @@ function evaluatePublicBuyAlerts() {
   const intradayDivePause = (hmChk >= "10:15") && ((shDropHi <= -0.90 && Number(sh.chgPct || 0) <= -0.30) || (shDropHi <= -0.70 && Number(sh.chgPct || 0) < 0 && cyDropHi <= -1.50));
   const heldSet = new Set((state.positions || []).map((p) => String(p.code)));
 
-  // 1) 10秒零延迟直连行情触发（与主站同频响铃，无需等GitHub推送）
+  // 1) 10秒零延迟直连行情触发（与主站同频响铃，大盘跳水时锁停全部新开买哨）
   const watches = state.feed.watch_wall || [];
-  for (const w of watches) {
+  if (!intradayDivePause) for (const w of watches) {
     const code = String(w.code || "");
     if (!code || heldSet.has(code)) continue;
     if (w.gateVerified === false) continue;
@@ -1440,7 +1445,7 @@ function evaluatePublicBuyAlerts() {
         if (prevPct >= (isCyb ? 19.0 : 9.3)) continue;
       }
     }
-    const activeBuyOk = (!q.outerVol && !q.innerVol) || (q.outerVol >= q.innerVol * 1.05);
+    const activeBuyOk = (Number(q.outerVol || 0) > 0 || Number(q.innerVol || 0) > 0) && (Number(q.outerVol || 0) >= Number(q.innerVol || 0) * 1.05);
     if (!activeBuyOk) continue;
 
     const brk = Number(w.buyBreakout || 0);
@@ -1484,7 +1489,7 @@ function evaluatePublicBuyAlerts() {
     if (!q || !(q.price > 0) || !(q.prev > 0)) continue;
     const isCyb = code.startsWith("300") || code.startsWith("301");
     if (Number(plw.prevDayChgPct || 0) >= (isCyb ? 19.0 : 9.3)) continue;
-    const activeBuyOk = (!q.outerVol && !q.innerVol) || (q.outerVol >= q.innerVol * 1.05);
+    const activeBuyOk = (Number(q.outerVol || 0) > 0 || Number(q.innerVol || 0) > 0) && (Number(q.outerVol || 0) >= Number(q.innerVol || 0) * 1.05);
     if (!activeBuyOk) continue;
     const notBrokenLimit = !(q.high >= q.prev * (isCyb ? 1.19 : 1.093) && q.chgPct < (isCyb ? 19.0 : 9.3));
     if (!notBrokenLimit) continue;
@@ -1523,7 +1528,7 @@ function evaluatePublicBuyAlerts() {
         const voice = `${plTag}正选抢跑买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元，${ord.voiceShares}，${ord.orderTip}！`;
         if (speakAlert(`PUB_PRE_${code}`, html, false, 28800, q.date, voice)) return true;
       }
-    } else if (plw.mode === "cannon" && shOk) {
+    } else if (plw.mode === "cannon" && shOk && !intradayDivePause) {
       const maxDc = isCyb ? 8.0 : 6.5;
       const projAmt = Number(q.amt || 0) * projFactor;
       const ma20Ok = !(realMa20 > 0) || q.price >= realMa20 || (realMa20 / q.price - 1) >= 0.04;
@@ -1542,7 +1547,7 @@ function evaluatePublicBuyAlerts() {
     const alMs = Date.parse(String(latest.time).replace(" ", "T") + "+08:00");
     if (alMs && Math.abs(Date.now() - alMs) <= 210 * 1000) {
       const q = state.quotes[toSym(latest.code)], kl = state.klines[toSym(latest.code)];
-      if (q && q.price > 0 && q.chgPct <= 6.0) {
+      if (!intradayDivePause && q && q.price > 0 && q.chgPct <= 6.0) {
         const wItem = watches.find((x) => x.code === latest.code) || { code: latest.code, price: q.price };
         const pl = computeFriendOrderPlan(wItem, q, kl, "breakout");
         const acctS = (latest.code.startsWith("300") || latest.code.startsWith("301")) ? "创业板" : "主板";
@@ -1986,8 +1991,8 @@ function buildBodyguardVerdict(code, q, kl, meta = null) {
       const f = meta.f10;
       if (f.debtRatio != null && f.debtRatio >= 78.0) blockers.push(`🚨 高负债红旗(${f.debtRatio.toFixed(0)}%)`);
       else if (f.debtRatio != null && f.debtRatio >= 70.0) cautions.push(`负债率偏高(${f.debtRatio.toFixed(1)}%)`);
-      if (f.mgOcf != null && f.mgOcf <= 0) cautions.push(`每股现金流为负(${f.mgOcf.toFixed(2)})`);
-      if (f.qDeductYoy != null && f.qDeductYoy < -30) cautions.push(`单季扣非转弱(${f.qDeductYoy.toFixed(0)}%)`);
+      if (f.mgOcf != null && f.mgOcf <= 0) blockers.push(`🚫 财务硬闸·每股现金流为负(${f.mgOcf.toFixed(2)})`);
+      if (f.qDeductYoy != null && f.qDeductYoy < -30) blockers.push(`🚫 财务硬闸·单季扣非转弱(${f.qDeductYoy.toFixed(0)}%)`);
       if (f.netProfit != null && f.netProfit < 0) cautions.push("净利润亏损(防业绩杀)");
       liveFinNote = `${f.rpt || "三季报"} · 扣非${f.deductYoy != null ? (f.deductYoy >= 0 ? "+" : "") + f.deductYoy.toFixed(0) + "%" : "-"} · 净现${f.mgOcf != null ? f.mgOcf.toFixed(2) : "-"} · 债${f.debtRatio != null ? f.debtRatio.toFixed(1) + "%" : "-"}`;
     }
@@ -2002,13 +2007,17 @@ function buildBodyguardVerdict(code, q, kl, meta = null) {
   if (q && kl?.ma5 && q.price < kl.ma5) cautions.push(`跌破MA5(${kl.ma5.toFixed(2)})`);
   if (q && kl?.ma20 > 0 && ((q.price - kl.ma20) / kl.ma20 * 100) > 12.0) cautions.push("偏离MA20超+12%(防接飞刀)");
 
+  const hasNetPending = cautions.some((c) => c.includes("暂超时") || c.includes("暂未连上") || c.includes("正在实时拉取"));
   let level = "green", badge = "❤️ 过闸放行 · 零硬雷可按信号跟";
   if (blockers.length) {
     level = "red";
-    badge = "🔴 红牌带硬伤 · 禁重仓/勿盲入";
+    badge = "🔴 红牌带硬伤 · 禁买/勿盲入";
+  } else if (hasNetPending) {
+    level = "warn";
+    badge = "🟡 数据待核/暂未完全连上 · 自动买哨未放行";
   } else if (cautions.length) {
     level = "warn";
-    badge = "🟡 黄灯带暗伤 · 只限轻仓/破止损必砍";
+    badge = "🟡 黄灯带提醒 · 严格小仓/破止损必砍";
   }
   const stopRef = px > 0 ? +(px * (isCyb ? 0.935 : 0.95)).toFixed(2) : 0;
   const supTxt = `参考防守：MA5 ${kl?.ma5 || "-"} / MA20 ${kl?.ma20 || "-"} · ${acctLbl} 约 ${stopRef || "-"}`;
