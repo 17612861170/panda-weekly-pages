@@ -476,7 +476,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270101_BG_V6";
+const FRIEND_UI_VER = "20270101_BG_V7";
 function isNewerUiVer(remoteVer, localVer) {
   const parseV = (s) => {
     const m = String(s || "").trim().match(/^(\d{8})(?:_([A-Z]+)_V(\d+))?/i);
@@ -835,11 +835,12 @@ function parseTencentQuotes(txt) {
     const date = ts.length >= 8 ? `${ts.slice(0,4)}-${ts.slice(4,6)}-${ts.slice(6,8)}` : todayStr();
     const time = ts.length >= 14 ? `${ts.slice(8,10)}:${ts.slice(10,12)}:${ts.slice(12,14)}` : "";
     const isIdx = sym === "sh000001" || sym === "sz399006" || sym === "sz399001";
-    const vwap = (!isIdx && vol > 0 && amt > 0) ? (amt / (vol * 100)) : price;
+    const vwapValid = Boolean(!isIdx && vol > 0 && amt > 0);
+    const vwap = vwapValid ? (amt / (vol * 100)) : price;
     out[sym] = {
       code: pts[2] || sym.slice(2),
       name: String(pts[1] || sym).replace(/\s+/g, ""),
-      price, prev, open, high, low, vol, outerVol, innerVol, amt, chgPct, vwap, date, time,
+      price, prev, open, high, low, vol, outerVol, innerVol, amt, chgPct, vwap, vwapValid, date, time,
     };
   });
   return out;
@@ -1378,7 +1379,7 @@ function computeFriendOrderPlan(item, q, kl, mode = "breakout") {
   const totalCap = Math.max(10000, Number(state.capital) || 100000);
   const avail = getFriendAvailCash();
   const weight = (item?.isLongPot ? 0.20 : 0.35) * regScale;
-  const calcPx = Math.max(0.01, (bidLow + bidHigh) / 2);
+  const calcPx = Math.max(0.01, bidLow, bidHigh);
   const effAvail = avail >= calcPx * 100 ? avail : totalCap;
   const refNote = avail >= calcPx * 100 ? "" : "·按总本金参考";
   const maxSh = Math.floor(effAvail / (calcPx * 100)) * 100;
