@@ -493,7 +493,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270102_BG_V13";
+const FRIEND_UI_VER = "20270102_BG_V14";
 function isNewerUiVer(remoteVer, localVer) {
   const parseV = (s) => {
     const m = String(s || "").trim().match(/^(\d{8})(?:_([A-Z]+)_V(\d+))?/i);
@@ -1776,6 +1776,15 @@ function renderList() {
     const chg = q ? Number(q.chgPct || 0) : Number(p.chgPct || 0);
     const bdg = p.badge || "正选";
     const isNoBuy = String(bdg).includes("严禁买");
+    const isCyF = String(p.code || "").startsWith("300") || String(p.code || "").startsWith("301");
+    let condLine = "";
+    if (px > 0 && !isNoBuy) {
+      const cap35 = Math.max(10000, Number(state.capital || 100000) * 0.35);
+      const limP = (px * 1.015).toFixed(2);
+      const stpP = (px * (isCyF ? 0.935 : 0.95)).toFixed(2);
+      const shF = Math.max(100, Math.floor(cap35 / (Number(limP) * 100)) * 100);
+      condLine = `📋 条件单参考: 现价 ${px.toFixed(2)} 附近买 ${shF}股 · 最高限价 ${limP} · 止损 ${stpP}`;
+    }
     return {
       code: p.code,
       name: q?.name || p.name || p.code,
@@ -1784,8 +1793,9 @@ function renderList() {
       ownerTag: bdg,
       tagCls: isNoBuy ? "warn" : "open",
       summary: p.industry ? `${p.industry}${p.reason ? " · " + p.reason : ""}` : (p.reason || ""),
+      condLine,
       statusBadge: p.industry || "",
-      extraOp: "",
+      extraOp: `<button class="mini-btn" onclick="event.stopPropagation(); navigator.clipboard?.writeText('${p.code}'); this.textContent='已复制'; setTimeout(()=>this.textContent='复制代码',1200)">复制代码</button>`,
     };
   });
   const vipItems = (getMergedVip() || []).map((v) => {
@@ -1876,6 +1886,7 @@ function renderList() {
         <span>${escHtml(it.summary)}</span>
         <span style="display:flex; align-items:center; gap:5px; flex-shrink:0;">${escHtml(it.statusBadge)}${it.extraOp || ""}</span>
       </div>
+      ${it.condLine ? `<div style="font-size:11px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:3px 6px; margin-top:4px; font-weight:700;">${escHtml(it.condLine)}</div>` : ""}
     </div>`;
   }).join("");
 }
