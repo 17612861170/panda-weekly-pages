@@ -235,6 +235,21 @@
   .adv-cond { font-weight:700; color:#334155; }
   .adv-do { font-weight:700; color:#241618; }
   .adv-hl { color:#D90429; font-weight:800; font-size:13px; }
+  .sw3-radar-bar {
+    background:#ffffff; border:1px solid var(--border); border-left:4px solid #64748b;
+    border-radius:10px; padding:9px 12px; margin-bottom:12px; font-size:12px; line-height:1.5;
+  }
+  .sw3-radar-bar.hot { border-left-color:#dc2626; background:linear-gradient(135deg,#fff5f6,#fffbeb); }
+  .sw3-radar-bar.watch { border-left-color:#d97706; background:#fffbeb; }
+  .sw3-sec-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:8px; margin-top:6px; }
+  .sw3-sec-card { border:1px solid rgba(190,18,60,0.18); border-radius:8px; padding:7px 10px; background:rgba(255,255,255,0.92); }
+  .sw3-chip {
+    display:inline-flex; align-items:center; gap:4px; margin:3px 4px 0 0;
+    padding:2px 7px; border-radius:6px; font-size:11px; cursor:pointer;
+    border:1px solid #fecaca; background:#fff; color:#1e293b;
+  }
+  .sw3-chip.ok { border-color:#fda4af; background:#fff1f2; color:#9f1239; font-weight:600; }
+  .sw3-chip.blk { border-color:#e2e8f0; background:#f8fafc; color:#64748b; }
   @media (max-width: 900px) { .rhythm-lines { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -328,6 +343,8 @@
       </div>
     </div>
   </div>
+
+  <div id="sw3RadarBar" class="sw3-radar-bar" style="display:none;"></div>
 
   <div class="main-grid">
     <div class="panel">
@@ -476,7 +493,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270102_BG_V11";
+const FRIEND_UI_VER = "20270102_BG_V12";
 function isNewerUiVer(remoteVer, localVer) {
   const parseV = (s) => {
     const m = String(s || "").trim().match(/^(\d{8})(?:_([A-Z]+)_V(\d+))?/i);
@@ -1239,6 +1256,53 @@ function renderTop() {
   const tvEl = document.getElementById("tabVip");
   if (tvEl) tvEl.textContent = mergedVip.length ? `VIP接回(${mergedVip.length})` : "VIP接回";
   renderRhythmGuard();
+  renderSw3Radar();
+}
+
+function renderSw3Radar() {
+  const box = document.getElementById("sw3RadarBar");
+  if (!box) return;
+  const rd = state.feed?.dense_sw3_radar || null;
+  if (!rd || !rd.badge) {
+    box.style.display = "none";
+    return;
+  }
+  const fmtChg = (v) => {
+    const n = Number(v || 0);
+    return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
+  };
+  box.style.display = "block";
+  box.className = `sw3-radar-bar ${rd.level || "idle"}`;
+  const secs = Array.isArray(rd.sectors) ? rd.sectors : [];
+  const near = Array.isArray(rd.near_sectors) ? rd.near_sectors : [];
+  const secHtml = secs.length
+    ? `<div class="sw3-sec-grid">` + secs.map(s => {
+        const okList = (s.clean_ssot || []).map(st =>
+          `<span class="sw3-chip ok" onclick="selectStock('${escHtml(st.code)}')" title="${escHtml(st.summary || '')}">✅ ${escHtml(st.name)}(${escHtml(st.code)}·${escHtml(st.board_tag || '')}) ${fmtChg(st.chg_pct)} · 点看K线</span>`
+        ).join("") || `<span style="font-size:11px;color:#9f1239;">暂未见通过SSOT现金流/零解禁标的</span>`;
+        const blkList = (s.blocked_leaders || []).map(st =>
+          `<span class="sw3-chip blk" onclick="selectStock('${escHtml(st.code)}')" title="${escHtml(st.summary || '')}">🚫 ${escHtml(st.name)}(${escHtml(st.code)}) ${fmtChg(st.chg_pct)}｜${escHtml(st.blocker_reason || "风控拦截")}</span>`
+        ).join("");
+        return `<div class="sw3-sec-card">` +
+          `<div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;">` +
+            `<b style="color:#be123c;font-size:12.5px;">${escHtml(s.name)}（${s.c5}/${s.n}=${s.ratio5_pct}% 涨≥5% · 中位 ${fmtChg(s.med_pct)} · 跑赢沪指 ${fmtChg(s.excess_pct)}）</b>` +
+            `<span class="tag ${s.is_persistent ? 'ok' : 'warn'}">${escHtml(s.tag_label || '')}</span>` +
+          `</div>` +
+          `<div style="margin-top:4px;"><span style="font-size:11px;font-weight:700;color:#881337;">SSOT防雷参考：</span>${okList}</div>` +
+          (blkList ? `<div style="margin-top:3px;"><span style="font-size:11px;color:#64748b;">高涨被拦原因：</span>${blkList}</div>` : "") +
+          `</div>`;
+      }).join("") + `</div>`
+    : (near.length
+        ? `<div style="margin-top:4px;font-size:11px;color:#64748b;">预备观察：${near.map(n => `${escHtml(n.name)}(${n.c5}/${n.n}=${n.ratio5_pct}%, 中位${fmtChg(n.med_pct)})`).join(" ｜ ")}</div>`
+        : "");
+  box.innerHTML =
+    `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">` +
+      `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">` +
+        `<span class="tag ${rd.level === 'hot' ? 'ok' : (rd.level === 'watch' ? 'warn' : '')}">${escHtml(rd.badge)}</span>` +
+        `<span style="font-weight:600;color:#1e293b;">${escHtml(rd.summary || "")}</span>` +
+      `</div>` +
+      `<span style="font-size:11px;color:#64748b;">数据 ${escHtml(rd.ref_date || "-")} ${rd.is_live ? "· 盘中实时" : "· 最近收盘"} ｜ ${escHtml(rd.disclaimer || "只看不自动买")}</span>` +
+    `</div>` + secHtml;
 }
 
 function renderRhythmGuard() {
