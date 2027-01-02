@@ -476,7 +476,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270102_BG_V9";
+const FRIEND_UI_VER = "20270102_BG_V10";
 function isNewerUiVer(remoteVer, localVer) {
   const parseV = (s) => {
     const m = String(s || "").trim().match(/^(\d{8})(?:_([A-Z]+)_V(\d+))?/i);
@@ -1413,9 +1413,12 @@ function computeFriendOrderPlan(item, q, kl, mode = "breakout") {
   if (hiSh < baseSh) hiSh = baseSh;
 
   let sharesText = canBuy ? "100股起" : "0股(可用不足1手)";
-  let voiceShares = canBuy ? "建议100股起试仓" : "当前可用资金不足一手，先观望参考";
-  const actionPrefix = canBuy ? "👉 立刻下单" : "👀 仅参考(当前可用资金不足1手)";
-  const voicePrefix = canBuy ? "" : "当前可用资金不足一手，仅供按总本金参考，";
+  let voiceShares = canBuy ? "建议100股起试仓" : "可用资金不足一手，仅供观察参考";
+  const actionPrefix = canBuy ? "👉 立刻下单" : "👀 仅参考(可用资金不足1手)";
+  const voicePrefix = canBuy ? "" : "可用资金不足一手，仅供观察，";
+  if (!canBuy) {
+    orderTip = "可用资金不足1手，仅参考价位（不触发买入指令）";
+  }
   if (baseSh >= 100) {
     if (hiSh > baseSh) {
       sharesText = `${baseSh}~${hiSh}股(约${(baseSh * calcPx / 1000).toFixed(1)}k~${(hiSh * calcPx / 1000).toFixed(1)}k元${refNote})`;
@@ -1449,7 +1452,7 @@ function evaluatePublicBuyAlerts() {
 
   const _isBlockedByVerdict = (c, qObj, klObj) => {
     const bgChk = buildBodyguardVerdict(c, qObj, klObj, (state.inspectMeta && state.inspectMeta[c]) || null);
-    return bgChk.blockers.length > 0;
+    return !bgChk.autoBuyAllowed;
   };
 
   // 1) 10秒零延迟直连行情触发（与主站同频响铃，大盘跳水及红牌硬伤一律锁停）
@@ -1486,11 +1489,13 @@ function evaluatePublicBuyAlerts() {
     const brkCrossOk = (Number(q.prev || 0) <= brk * 1.003) || (Number(q.low || q.price) < brk);
     if (brk > 0 && q.price >= brk && q.price > (q.open || 0) && q.chgPct >= 0.8 && q.chgPct <= 5.8 && q.price >= q.vwap * 0.998 && brkCrossOk) {
       const pl = computeFriendOrderPlan(w, q, kl, "breakout");
+      if (!pl.canBuy) continue;
       const html = `🚀${potLbl}突破买点：${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%) 放量突破 ${brk.toFixed(2)}！\n${pl.actionPrefix}：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
       const voice = `${pl.voicePrefix}${tTag}买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元放量突破${brk.toFixed(2)}，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
       if (speakAlert(`PUB_BUY_${code}`, html, false, 28800, q.date, voice)) return true;
     } else if (dipLo > 0 && dipHi > 0 && q.price >= dipLo && q.price <= dipHi && q.price >= q.vwap * 0.999) {
       const pl = computeFriendOrderPlan(w, q, kl, "dip");
+      if (!pl.canBuy) continue;
       const html = `💎${potLbl}回踩企稳：${q.name}(${code}${acctNote}) 回踩 ${q.price.toFixed(2)} (${q.chgPct >= 0 ? "+" : ""}${q.chgPct.toFixed(2)}%) 站稳均线 ${q.vwap.toFixed(2)}！\n${pl.actionPrefix}：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
       const voice = `${pl.voicePrefix}${tTag}低吸买点！${q.name}，代码${code}，回踩${q.price.toFixed(2)}元站稳分时均线，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
       if (speakAlert(`PUB_BUY_${code}`, html, false, 28800, q.date, voice)) return true;
@@ -1553,6 +1558,7 @@ function evaluatePublicBuyAlerts() {
       const ma20Space = !(realMa20 > 0) || (plw.isP4 ? (q.price >= realMa20 * 0.995 && q.price <= realMa20 * 1.095) : (q.price <= realMa20 * 0.988));
       if (shGate && inPrelimit && holdVwap && rising && notHighGap && not4dOver && projVratio >= 1.50 && ma20Space) {
         const ord = computeFriendOrderPlan({ code, price: q.price, stopRef: plw.refStop || 0 }, q, kl, "breakout");
+        if (!ord.canBuy) continue;
         const html = `🚀【${plTag}·${plHint}·3秒抢跑】${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%, 量比${projVratio.toFixed(1)}x) 放量启动！\n${ord.actionPrefix}：${ord.sharesText} ｜ ${ord.orderTip}\n🛡️ 硬止损 ${ord.stopPrice.toFixed(2)}`;
         const voice = `${ord.voicePrefix}${plTag}正选抢跑买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元，${ord.voiceShares}，${ord.orderTip}！`;
         if (speakAlert(`PUB_PRE_${code}`, html, false, 28800, q.date, voice)) return true;
@@ -1563,6 +1569,7 @@ function evaluatePublicBuyAlerts() {
       const ma20Ok = !(realMa20 > 0) || q.price >= realMa20 || (realMa20 / q.price - 1) >= 0.04;
       if (q.price >= ma5 && q.price > q.open && q.price >= q.vwap * 0.998 && q.chgPct >= 1.5 && q.chgPct <= maxDc && ma20Ok && projAmt >= 120000000) {
         const ord = computeFriendOrderPlan({ code, price: q.price, stopRef: plw.refStop || 0 }, q, kl, "dip");
+        if (!ord.canBuy) continue;
         const html = `🔥【${plTag}·${plHint}·深坑双阳炮】${q.name}(${code}${acctNote}) 现价 ${q.price.toFixed(2)} (+${q.chgPct.toFixed(2)}%) 站稳均线 ${q.vwap.toFixed(2)}！\n${ord.actionPrefix}：${ord.sharesText} ｜ ${ord.orderTip}\n🛡️ 硬止损 ${ord.stopPrice.toFixed(2)}`;
         const voice = `${ord.voicePrefix}${plTag}深坑双阳炮买点！${q.name}，代码${code}，现价${q.price.toFixed(2)}元，${ord.voiceShares}，${ord.orderTip}！`;
         if (speakAlert(`PUB_PRE_${code}`, html, false, 28800, q.date, voice)) return true;
@@ -1570,7 +1577,7 @@ function evaluatePublicBuyAlerts() {
     }
   }
 
-  // 3) 兜底：盘中全新扫出且尚未进池的大单核验信号（同样须过红牌与主动买盘校验，禁止零资金喊立刻下单）
+  // 3) 兜底：盘中全新扫出且尚未进池的大单核验信号（同样须过红牌、数据完备与主动买盘校验，且零资金阻断行动性买入提示/语音）
   const latest = (state.feed.latest_alerts || [])[0];
   if (latest && latest.code && !heldSet.has(latest.code) && String(latest.time || "").startsWith(todayStr())) {
     const alMs = Date.parse(String(latest.time).replace(" ", "T") + "+08:00");
@@ -1580,10 +1587,11 @@ function evaluatePublicBuyAlerts() {
       if (!intradayDivePause && q && q.price > 0 && q.chgPct <= 6.0 && activeLatOk && !_isBlockedByVerdict(latest.code, q, kl)) {
         const wItem = watches.find((x) => x.code === latest.code) || { code: latest.code, price: q.price };
         const pl = computeFriendOrderPlan(wItem, q, kl, "breakout");
+        if (!pl.canBuy) return false;
         const acctS = (latest.code.startsWith("300") || latest.code.startsWith("301")) ? "创业板" : "主板";
-        const actLine = pl.canBuy ? "👉 按你本金下单" : pl.actionPrefix;
-        const html = `📣 大单核验买点(${acctS})：${latest.text}\n${actLine}：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
-        const voice = `${pl.voicePrefix}大单买点信号！${q.name}，代码${latest.code}，现价${q.price.toFixed(2)}元，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
+        const safeLatestText = String(latest.text || "").replace(/👉\s*立刻下单[^\n]*/g, "").replace(/立刻下单/g, "观察信号");
+        const html = `📣 大单核验买点(${acctS})：${safeLatestText}\n👉 按你本金下单：${pl.sharesText} ｜ ${pl.orderTip}\n🛡️ 硬止损 ${pl.stopPrice.toFixed(2)}`;
+        const voice = `大单买点信号！${q.name}，代码${latest.code}，现价${q.price.toFixed(2)}元，${pl.voiceShares}，${pl.orderTip}，硬止损${pl.stopPrice.toFixed(2)}元！`;
         if (speakAlert(`PUB_BUY_${latest.code}`, html, false, 28800, q.date, voice)) return true;
       }
     }
@@ -1594,11 +1602,18 @@ function evaluatePublicBuyAlerts() {
 function renderSyncedAlerts() {
   const el = document.getElementById("syncedAlertBox");
   const arr = state.feed.latest_alerts || [];
-  // 自动把当日公共触发信号也沉淀到置顶留存区（若尚未记录），并统一渲染5项红字高亮
+  // 自动把当日公共触发信号也沉淀到置顶留存区（若尚未记录），并统一渲染5项红字高亮；可用资金不足一手时剔除立刻下单行动文案
   const today = todayStr();
+  const lowCash = getFriendAvailCash() < 500;
+  const _sanitizeFeedText = (raw) => {
+    const s = String(raw || "");
+    if (!lowCash) return s;
+    return s.replace(/👉\s*立刻下单[^\n]*/g, "👀 仅参考（当前可用资金不足）").replace(/立刻下单/g, "仅参考");
+  };
   arr.slice().reverse().forEach((a) => {
     if (a && String(a.time || "").startsWith(today)) {
-      recordAlarmHistory(`FEED_${a.code || ""}_${a.time}`, a.text || "", a.text || "", false, a.time);
+      const txt = _sanitizeFeedText(a.text || "");
+      recordAlarmHistory(`FEED_${a.code || ""}_${a.time}`, txt, txt, false, a.time);
     }
   });
   renderAlarmStrip();
@@ -1611,7 +1626,7 @@ function renderSyncedAlerts() {
         ? `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:700;margin-right:4px;">喊卖</span>`
         : `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#dcfce7;color:#15803d;font-weight:700;margin-right:4px;">信号</span>`;
       const clk = a.code ? `style="cursor:pointer;margin-top:3px;" onclick="selectStock('${a.code}')"` : `style="margin-top:3px;"`;
-      return `<div ${clk}>${badge}<span style="color:#8a6a3a;font-size:11px;margin-right:4px;">${String(a.time || "").slice(11, 16)}</span>${formatRedAlarmHtml(a.text || "")}</div>`;
+      return `<div ${clk}>${badge}<span style="color:#8a6a3a;font-size:11px;margin-right:4px;">${String(a.time || "").slice(11, 16)}</span>${formatRedAlarmHtml(_sanitizeFeedText(a.text || ""))}</div>`;
     }).join("");
 }
 
@@ -2027,6 +2042,7 @@ function buildBodyguardVerdict(code, q, kl, meta = null) {
       if (f.netProfit != null && f.netProfit < 0) cautions.push("净利润亏损(防业绩杀)");
       liveFinNote = `${f.rpt || "三季报"} · 扣非${f.deductYoy != null ? (f.deductYoy >= 0 ? "+" : "") + f.deductYoy.toFixed(0) + "%" : "-"} · 净现${f.mgOcf != null ? f.mgOcf.toFixed(2) : "-"} · 债${f.debtRatio != null ? f.debtRatio.toFixed(1) + "%" : "-"}`;
     }
+    if (meta && !meta.regOk) cautions.push("公告排雷暂未连上(请重刷新再核)");
     if (!meta.ulOk && !(poolHit && poolHit.gateVerified === true)) cautions.push("35天解禁接口暂超时(请重刷新再核)");
     if (!meta.f10Ok) cautions.push("F10财报暂未连上(请重刷新再核)");
   } else if (!(poolHit && poolHit.gateVerified === true)) {
@@ -2039,11 +2055,12 @@ function buildBodyguardVerdict(code, q, kl, meta = null) {
   if (q && kl?.ma20 > 0 && ((q.price - kl.ma20) / kl.ma20 * 100) > 12.0) cautions.push("偏离MA20超+12%(防接飞刀)");
 
   const hasNetPending = cautions.some((c) => c.includes("暂超时") || c.includes("暂未连上") || c.includes("正在实时拉取"));
+  const regChecked = meta ? Boolean(meta.regOk) : Boolean(poolHit && poolHit.gateVerified === true);
   let level = "green", badge = "❤️ 过闸放行 · 零硬雷可按信号跟";
   if (blockers.length) {
     level = "red";
     badge = "🔴 红牌带硬伤 · 禁买/勿盲入";
-  } else if (hasNetPending) {
+  } else if (hasNetPending || !regChecked) {
     level = "warn";
     badge = "🟡 数据待核/暂未完全连上 · 自动买哨未放行";
   } else if (cautions.length) {
@@ -2052,8 +2069,8 @@ function buildBodyguardVerdict(code, q, kl, meta = null) {
   }
   const stopRef = px > 0 ? +(px * (isCyb ? 0.935 : 0.95)).toFixed(2) : 0;
   const supTxt = `参考防守：MA5 ${kl?.ma5 || "-"} / MA20 ${kl?.ma20 || "-"} · ${acctLbl} 约 ${stopRef || "-"}`;
-  const regChecked = Boolean((meta && meta.regOk) || (poolHit && poolHit.gateVerified));
-  return { level, badge, acctLbl, blockers, cautions, liveFinNote, supTxt, poolHit, regChecked };
+  const autoBuyAllowed = Boolean(level !== "red" && !hasNetPending && regChecked);
+  return { level, badge, acctLbl, blockers, cautions, liveFinNote, supTxt, poolHit, regChecked, autoBuyAllowed };
 }
 
 function renderLiveAdvisorBanner(code, q, kl, meta = null, hold = null) {
