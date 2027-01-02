@@ -476,7 +476,7 @@ let state = {
   countdown: 3,
   lastFeedTs: 0,
 };
-const FRIEND_UI_VER = "20270102_BG_V10";
+const FRIEND_UI_VER = "20270102_BG_V11";
 function isNewerUiVer(remoteVer, localVer) {
   const parseV = (s) => {
     const m = String(s || "").trim().match(/^(\d{8})(?:_([A-Z]+)_V(\d+))?/i);
@@ -1602,17 +1602,35 @@ function evaluatePublicBuyAlerts() {
 function renderSyncedAlerts() {
   const el = document.getElementById("syncedAlertBox");
   const arr = state.feed.latest_alerts || [];
-  // 自动把当日公共触发信号也沉淀到置顶留存区（若尚未记录），并统一渲染5项红字高亮；可用资金不足一手时剔除立刻下单行动文案
+  // 自动把当日公共触发信号也沉淀到置顶留存区（若尚未记录），并统一渲染5项红字高亮；按实际标的1手门槛+可用资金过滤立刻下单文案
   const today = todayStr();
-  const lowCash = getFriendAvailCash() < 500;
-  const _sanitizeFeedText = (raw) => {
-    const s = String(raw || "");
-    if (!lowCash) return s;
-    return s.replace(/👉\s*立刻下单[^\n]*/g, "👀 仅参考（当前可用资金不足）").replace(/立刻下单/g, "仅参考");
+  const availNow = getFriendAvailCash();
+  const _canBuyForAlert = (a) => {
+    if (!a || a.kind === "sell") return true;
+    const c = String(a.code || "").trim();
+    const sym = c ? toSym(c) : "";
+    const q = sym ? state.quotes[sym] : null;
+    const kl = sym ? state.klines[sym] : null;
+    if (q && Number(q.price) > 0) {
+      return computeFriendOrderPlan({ code: c, price: Number(q.price) }, q, kl, "breakout").canBuy;
+    }
+    const mPx = String(a.text || "").match(/(?:现价|回踩|突破|价格|价)\s*[:：]?\s*(\d+(?:\.\d+)?)/);
+    if (mPx && Number(mPx[1]) > 0) {
+      return availNow >= Number(mPx[1]) * 100;
+    }
+    return availNow >= 500;
+  };
+  const _sanitizeFeedText = (a) => {
+    const s = String(a?.text || "");
+    if (_canBuyForAlert(a)) return s;
+    return s
+      .replace(/👉\s*立刻下单[^\n]*/g, "👀 仅参考（可用资金不足1手）")
+      .replace(/立刻下单/g, "仅参考")
+      .replace(/挂\s*[0-9.~]+\s*(?:买|低吸)[^。\n]*/g, "可用资金不足1手，仅参考价位");
   };
   arr.slice().reverse().forEach((a) => {
     if (a && String(a.time || "").startsWith(today)) {
-      const txt = _sanitizeFeedText(a.text || "");
+      const txt = _sanitizeFeedText(a);
       recordAlarmHistory(`FEED_${a.code || ""}_${a.time}`, txt, txt, false, a.time);
     }
   });
@@ -1626,7 +1644,7 @@ function renderSyncedAlerts() {
         ? `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-weight:700;margin-right:4px;">喊卖</span>`
         : `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#dcfce7;color:#15803d;font-weight:700;margin-right:4px;">信号</span>`;
       const clk = a.code ? `style="cursor:pointer;margin-top:3px;" onclick="selectStock('${a.code}')"` : `style="margin-top:3px;"`;
-      return `<div ${clk}>${badge}<span style="color:#8a6a3a;font-size:11px;margin-right:4px;">${String(a.time || "").slice(11, 16)}</span>${formatRedAlarmHtml(_sanitizeFeedText(a.text || ""))}</div>`;
+      return `<div ${clk}>${badge}<span style="color:#8a6a3a;font-size:11px;margin-right:4px;">${String(a.time || "").slice(11, 16)}</span>${formatRedAlarmHtml(_sanitizeFeedText(a))}</div>`;
     }).join("");
 }
 
